@@ -7,16 +7,18 @@
 - `index.html`：網頁本體（d3、topojson 由 cdnjs 載入）
 - `d/nat.json`：全台各縣市（2010 年以前台中、台南、高雄縣市分開）每屆得票
 - `d/<縣市代碼>.json`：該縣市每屆的鄉鎮市區與村里得票；陣列為各主要候選人得票，最後一格是有效票
-- `d/ly.json`、`g/ly.json`：現行（2024年）73 個區域立委選區的範圍與各屆按選區加總的得票（由村里加總；選區與村里對應取自中選會 2024 年區域立委資料）
+- `d/ly.json`、`g/ly.json`：現行（2024年）73 個區域立委選區的範圍與各屆按選區加總的得票。1997 年縣市長與 2004 年總統得票可按完整縣市、完整鄉鎮或可對應的村里加總。
 - `d/lyA.json`、`g/lyA.json`：2008–2016 年使用的 73 個區域立委選區（2020 年重劃前）
 - `g/tw.json`：鄉鎮市區與縣市界（taiwan-atlas）
-- `g/<縣市代碼>_<日期>.json`：該縣市在某一版村里界（內政部國土測繪中心，經簡化）
+- `g/<縣市代碼>_<版本>.json`：該縣市的村里界；各屆選用的版本存在縣市資料的 `el[].g`。
 
 政黨代碼：k 國民黨、d 民進黨、n 新黨、p 親民黨（含 2000 年宋楚瑜）、w 民眾黨（含柯文哲 2014、2018，黃珊珊 2022）、o 其他與無黨籍。
 
 ## 資料來源
 
-- 1994–2024 年：中選會選舉資料庫 voteData（[kiang/db.cec.gov.tw](https://github.com/kiang/db.cec.gov.tw)）。2004 年總統選舉台北縣五股以下 15 鄉、台中市、花蓮縣卓溪鄉的村里代碼錯位，改用中選會網站數字。
+- 1997 年縣市長、2004 年總統：縣市、鄉鎮市區、村里票數採國立政治大學選舉研究中心的候選人得票明細。1997 年收錄全部 80 位候選人。台南舊中區與西區在鄉鎮層合計為中西區。[1997 年候選人明細](https://vote.nccu.edu.tw/cec/vote3.asp?pass1=N9AA%3FI8888888888iii%28%28) · [2004 年全國候選人明細](https://vote.nccu.edu.tw/cec/vote3.asp?pass1=I%3A88%3CI8888888888iii%28%28) · [2004 年各縣市候選人明細](https://vote.nccu.edu.tw/cec/vote312.asp?pass1=I%3A88%3CIAA8888888888)
+- 1994–2024 年其他場次：中選會選舉資料庫 voteData，含與 1997 年同列的 1998 年北高市長。組合場次的立委選區加總也採用政大的 1998 年村里得票。[kiang/db.cec.gov.tw](https://github.com/kiang/db.cec.gov.tw) · [政大 1998 年北高市長明細](https://vote.nccu.edu.tw/cec/vote3_d.asp?pass1=L9AA%40I8888888888iii)
 - 2026 年：中選會各縣市「縣市長選舉候選人在各投開票所得票數一覽表」，依村里加總。
-- 村里界：內政部國土測繪中心 2014–2026 年各版（[kiang/taiwan_basecode](https://github.com/kiang/taiwan_basecode)），每個縣市每一屆各自採用對得最好的一版。
+- 村里界：`pre2010` 為運輸研究所的五都合併前圖資，圖檔未載明測繪日期。`20121113` 為國土資訊圖資資訊中心的村里圖；2014 年起為內政部國土測繪中心各版。地圖顯示實際版本，早年缺少同年邊界時用歷史版本近似。金門、連江早期分別用 2017、2012 年版；1997 與 2004 年未對到圖資的村里得票可在鄉鎮明細查看。[合併前圖資](https://github.com/g0v/twgeojson#cc0-10-universal) · [2012 年村里圖](https://github.com/ronnywang/twgeojson#村里界圖) · [歷史圖資存檔](https://github.com/kiang/taiwan_basecode/tree/gh-pages/cunli/s_topo)
+- 人口變形使用現有的 2024 年人口基準。新增的歷史村里圖沿用同一套位移場，按座標插值變形。
 - 鄉鎮市區與縣市界：[taiwan-atlas](https://github.com/dkaoster/taiwan-atlas)。
