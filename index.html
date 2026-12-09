@@ -279,6 +279,10 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
   const lvOf = () => (state.county ? state.mode : state.nlv);
   const unitWord = () => (lyUnits() ? '立委選區' : { county: '縣市', town: '鄉鎮市區', vill: '村里' }[lvOf()]);
   const CODES = () => Object.values(NAT.code);
+  const nccuSlot = (slot) => slot === 'P2004' || slot === 'L1997';
+  function boundaryLabel(version) {
+    return version === 'pre2010' ? '五都合併前圖資' : `${version.slice(0, 4)}-${version.slice(4, 6)}-${version.slice(6, 8)}`;
+  }
   function verOf(code) { const cf = CF[code]; const e = elOf(cf, state.slot); return e && e.g ? e.g : (cf.el.slice().reverse().find((x) => x.g) || {}).g; }
   const hasVill = () => CODES().some((c) => CF[c] && (elOf(CF[c], state.slot) || {}).g);
 
@@ -520,6 +524,11 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
     else if (!state.county) h.textContent = '點縣市進去看鄉鎮市區';
     else if (state.mode === 'town') h.textContent = '點鄉鎮市區看村里';
     else h.textContent = '點村里看歷屆結果';
+    if (lvOf() === 'vill') {
+      const codes = state.county ? [state.county] : CODES();
+      const versions = [...new Set(codes.map((code) => (elOf(CF[code], state.slot) || {}).g).filter(Boolean))].sort();
+      if (versions.length) h.textContent += ' · 村里界 ' + versions.map(boundaryLabel).join('、');
+    }
   }
   function legend() {
     const el = document.getElementById('legend'); el.replaceChildren();
@@ -624,8 +633,8 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
       const b = document.createElement('b'); b.textContent = (won[k] || 0) + ' ' + (lyUnits() ? '區' : { county: '縣市', town: '區', vill: '里' }[lvOf()]); row.append(l, b); wins.appendChild(row);
     });
     if (lyUnits()) {
-      const low = Object.entries(LY.cov[state.slot] || {}).filter(([c, v]) => v > 0 && v < 97 && (!state.county || c === state.county)).map(([c, v]) => CODE2NAME[c] + ' ' + v + '%');
-      note.textContent = (eraOf(state.slot) === 'A' ? '選區為2008到2016年的73區。' : '選區為2020年起的現行73區。') + (isLeg(state.slot) ? '立委選舉為各選區的實際結果；縣市長與總統選舉則由村里得票依選區加總，' : '選區得票由村里加總，') + '方便同一套選區跨屆比較。' + (low.length ? '這一屆村里對得上的選票比例偏低：' + low.join('、') + '，這些選區數字偏少。' : '') + (state.slot === 'L1997' || state.slot === 'L2001' ? '這一輪縣市長選舉中選會沒有村里資料，只有台北、高雄兩市的選區有數字。' : '');
+      const low = Object.entries(LYD().cov[state.slot] || {}).filter(([c, v]) => v > 0 && v < 97 && (!state.county || c === state.county)).map(([c, v]) => CODE2NAME[c] + ' ' + v + '%');
+      note.textContent = (eraOf(state.slot) === 'A' ? '選區為2008到2016年的73區。' : '選區為2020年起的現行73區。') + (isLeg(state.slot) ? '立委選舉為各選區的實際結果。' : nccuSlot(state.slot) ? '依縣市、鄉鎮或可對應的村里得票加總至立委選區。' : '選區得票由村里加總。') + (low.length ? '部分縣市只有部分選票可對應選區：' + low.join('、') + '。' : '') + (state.slot === 'L2001' ? '只有台北、高雄兩市的選區有數字。' : '');
       arrows(); return;
     }
     if (natFine()) {
@@ -699,6 +708,24 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
     });
     const nt = document.createElement('div'); nt.className = 'hint'; nt.textContent = '藍、綠欄為國民黨、民進黨候選人得票率（%）。點一列可切換到那一屆。';
     el.append(nm, sb, tb, nt);
+    if (nccuSlot(state.slot) && state.county && state.mode === 'vill' && state.town) {
+      const mapped = new Set(shapes.filter((s) => s.ts === state.town).map((s) => s.id));
+      const missing = Object.keys(cf.v).filter((key) => key.startsWith(state.town + '|') && !mapped.has(key) && cf.v[key][state.slot]);
+      if (missing.length) {
+        const list = document.createElement('details');
+        const heading = document.createElement('summary');
+        heading.textContent = `${missing.length} 筆未能對到圖資的村里得票`;
+        list.appendChild(heading);
+        missing.sort((a, b) => a.localeCompare(b, 'zh-TW')).forEach((key) => {
+          const result = villRec(cf, key, state.slot);
+          if (!result) return;
+          const item = document.createElement('p'); item.className = 'hint';
+          item.textContent = key.split('|')[1] + '　' + result.vs.map((c) => c.name + ' ' + fmtInt(c.v) + ' 票').join('、');
+          list.appendChild(item);
+        });
+        el.appendChild(list);
+      }
+    }
   }
   function natRecFor(cf, s) {
     const e = elOf(cf, s); if (!e) return null;
@@ -786,14 +813,14 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
     const el = document.getElementById('noteBox'); el.replaceChildren();
     [
       '人口變形：勾選後每個村里的面積按2024年選舉人數重新分配（Gastner–Newman 擴散法），台北、新北等人多的地方放大，中央山脈幾乎縮成一條線，所以一眼看到的顏色比例就接近票數比例。縣市面積和人口比例的誤差大多在1%以內，澎湖做了單獨縮放；金門、連江維持原樣放在小框。變形時不顯示底圖。',
-      '顏色：國民黨藍、民進黨綠、新黨黃、親民黨與2000年宋楚瑜橘、民眾黨與柯文哲（2014、2018、2024）、黃珊珊（2022）白，其他政黨與無黨籍紫；2026年新竹市高虹安、嘉義市張啓楷、嘉義縣吳品叡按國民黨計。底色由得票最多的候選人決定，深淺是他的得票率（以有效票為分母），從50%以下最淺到85%以上最深，每5個百分點一級。得票不到2%的候選人只計入有效票，不單獨列出。',
+      '顏色：國民黨藍、民進黨綠、新黨黃、親民黨與2000年宋楚瑜橘、民眾黨與柯文哲（2014、2018、2024）、黃珊珊（2022）白，其他政黨與無黨籍紫；2026年新竹市高虹安、嘉義市張啓楷、嘉義縣吳品叡按國民黨計。底色由得票最多的候選人決定，深淺是他的得票率（以有效票為分母），從50%以下最淺到85%以上最深，每5個百分點一級。1997年縣市長列出所有候選人；其他屆次得票不到2%的候選人通常只計入有效票。',
       '縣市合併前（2010年以前）台中、台南、高雄的縣與市分開畫，各自是不同的選舉；台北縣即今新北市，桃園縣即今桃園市。比較變化時，全台這一層把縣與市合起來，用合併後的全市計算。縣市長選舉的屆次把同一輪的選舉放在一起：1997縣市長與1998北高市長、2001與2002、2005與2006、2009縣市長與2010五都市長。2022年嘉義市長因候選人過世延到12月18日重行選舉，也放在2022。',
-      '1997、2001年縣市長選舉，中選會只有鄉鎮市區層級的資料，這兩屆只能看到鄉鎮。2004年總統選舉中選會資料檔有幾處村里代碼錯位：台北縣五股以下15個鄉、台中市與花蓮縣卓溪鄉改用中選會選舉資料庫網站的數字；台北市內湖區東湖、石潭、湖興、湖元四里票數與里名錯位且缺安泰里，這5里2004年不顯示。',
-      '村里界：每個縣市、每一屆各自採用最接近、對得最好的一版村里界（內政部國土測繪中心2014到2026年各版）。2014年以前的選舉只能用2014年的里界，當時已經廢止或合併的舊里畫不出來，例如2012年以前的嘉義市約有兩成選票、1996年的台南約一成在地圖上是空的；鄉鎮與縣市層級則直接用官方小計，不受影響。2026年4月以後新設的村里（高雄左營、鼓山等14里，新北林口等）還沒有界圖，這些新里的票不在村里圖上。有些村里在部分屆次合併申報，兩里用同一組票數上色。',
+      '1997年縣市長及2004年總統選舉採用國立政治大學選舉研究中心的縣市、鄉鎮市區及村里得票。1997年同列的1998年台北與高雄市長沿用原資料。2001年縣市長的資料到鄉鎮市區層級。',
+      '村里界：地圖標示目前圖資版本。早期用五都合併前的檔案；金門與連江採較早可取得的檔案。2010年至2022年採用相近年代的版本。1997、2004年可在鄉鎮明細查閱未對到圖資的村里票數；台南市舊中區與西區的鄉鎮層級數字合計於現今中西區。跨年依村里名稱對照，同名村里的範圍仍可能變動。',
       '立委選舉：2008年起的區域立委選舉（單一選區）。2008、2012、2016年用當時的73個選區，2020年選區重劃後（新竹縣、台南市各多一區，高雄市、屏東縣各少一區）用新的73區；2008年台中、台南、高雄縣市尚未合併，選區編號依2012年的編號對照。每個選區是一場獨立的選舉，村里與選區按勝選候選人的政黨上色；縣市與鄉鎮層級則把各選區的候選人按政黨加總。時代力量用土黃色；2020年花蓮傅崐萁、2024年苗栗第1選區陳超明按國民黨計。只計區域立委，不含原住民立委與不分區政黨票。',
       '不分區：2008年起立委選舉的政黨票（不分區立委），全國同一份政黨名單，跟總統選舉一樣可以從全台一路看到村里，按得票最多的政黨上色；民眾黨白、時代力量土黃、親民黨橘、新黨黃，台聯、台灣基進、綠黨等其他政黨紫。得票不到2%的政黨只計入有效票。',
-      '立委選區：勾選後，全台與縣市兩層改按現行（2024年）73個區域立委選區上色，村里層則畫出選區界線。每一屆的選區得票都由該屆村里得票依現行選區加總（選區與村里的對應取自中選會2024年區域立委選舉資料，並與維基百科的選區範圍核對過），所以早年選舉也能按今天的選區比較；村里對不上的選票（見上一段）不在加總內，1997、2001年縣市長沒有村里資料，選區看不到。',
-      '資料來源：中選會選舉資料庫各屆投開票所得票（kiang/db.cec.gov.tw 整理的 voteData），2026年縣市長為中選會各縣市「候選人在各投開票所得票數一覽表」依村里加總；村里界為內政部國土測繪中心村里界圖（kiang/taiwan_basecode 整理），鄉鎮與縣市界為 taiwan-atlas；底圖為 © OpenStreetMap 貢獻者，淺色地圖由 Esri 提供（Esri, HERE, Garmin, OpenStreetMap）。'
+      '立委選區：勾選後，全台與縣市兩層按73個區域立委選區上色，村里層畫出選區界線。1997年縣市長與2004年總統得票以可對應的歷史行政區加總，其餘歷史場次沿用村里加總。未能對應選區的票仍計入各自的縣市與鄉鎮小計。',
+      '資料來源：1997年縣市長與2004年總統得票取自政大選舉研究中心，其餘場次取自中選會。村里界圖取自原始圖資的公開存檔；鄉鎮與縣市界為 taiwan-atlas。底圖為 © OpenStreetMap 貢獻者，淺色地圖由 Esri 提供（Esri, HERE, Garmin, OpenStreetMap）。'
     ].forEach((t) => { const p = document.createElement('p'); p.textContent = t; el.appendChild(p); });
   }
 
