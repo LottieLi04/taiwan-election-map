@@ -271,9 +271,13 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
     const e = elOf(cf, slot); if (!e) return null;
     const arr = cf.t[ts] && cf.t[ts][slot]; return arr ? mk(arr, candsOf(e, cf.name, ts, slot)) : null;
   }
+  function villageGroup(cf, vk, slot) {
+    return cf?.villageGroups?.[slot]?.[vk];
+  }
   function villRec(cf, vk, slot) {
     const e = elOf(cf, slot); if (!e) return null;
-    const arr = cf.v[vk] && cf.v[vk][slot]; if (!arr) return null;
+    const key = villageGroup(cf, vk, slot)?.[0] || vk;
+    const arr = cf.v[key]?.[slot]; if (!arr) return null;
     if (isLeg(slot)) return mk(arr.slice(1), e.d[e.ds[arr[0]]]);
     return mk(arr, candsOf(e, cf.name, vk.split('|')[0], slot));
   }
@@ -327,8 +331,10 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
   function profileOf(s, slot) {
     if (s.kind === 'unit') return NAT.res[slot]?.[unitKey(slot, s.id)]?.p;
     if (s.kind === 'ly') return LYD().res[slot]?.[s.id]?.p;
-    const data = CF[s.c || state.county]?.profiles?.[slot];
-    return s.kind === 'town' ? data?.t?.[s.ts] : data?.v?.[s.id];
+    const cf = CF[s.c || state.county];
+    const data = cf?.profiles?.[slot];
+    if (s.kind === 'town') return data?.t?.[s.ts];
+    return data?.v?.[villageGroup(cf, s.id, slot)?.[0] || s.id];
   }
   function totals(slot, cf) {
     const results = NAT.res[slot];
@@ -617,6 +623,7 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
   }
   function cmpVal(s, slot) {
     if (s.kind === 'unit') return metricOf(natMerged(slot, curOf(s.id)));
+    if (s.kind === 'vill' && villageGroup(CF[s.c || state.county], s.id, slot)) return null;
     return metricOf(recOf(s, slot));
   }
   function render() {
@@ -733,6 +740,8 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
     const r = recOf(s, state.slot);
     const uk = s.kind === 'unit' ? unitKey(state.slot, s.id) : s.id;
     const lines = [[(s.kind === 'unit' ? uk : (s.c && !state.county ? CODE2NAME[s.c] : '') + s.name) + (s.kind === 'unit' && curOf(uk) !== uk ? '（今' + curOf(uk) + '）' : ''), true]];
+    const group = s.kind === 'vill' && villageGroup(CF[s.c || state.county], s.id, state.slot);
+    if (group) lines.push([group[1] + '合計']);
     const profile = profileOf(s, state.slot);
     if (profile) {
       lines.push(['投票率 ' + rateText(profile, 'turnout') + '　廢票率 ' + rateText(profile, 'invalid')]);
@@ -743,7 +752,7 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
     if (r) { r.vs.slice().sort((a, b) => b.v - a.v).forEach((c) => lines.push([c.name + ' ' + fmtInt(c.v) + '（' + pct(c.s) + '）'])); lines.push([r.win.name + ' 領先 ' + p2(r.lead) + ' 百分點']); }
     else lines.push(['這一屆沒有資料']);
     if (state.base) { const a = cmpVal(s, state.base), b = cmpVal(s, state.slot); lines.push([a != null && b != null ? '相對' + slotLabel(state.base, true) + '：' + metricName() + ' ' + pts(b - a) + ' 百分點' + (s.kind === 'unit' && slotPre(state.base) !== slotPre(state.slot) && NAT.old[curOf(s.id)] ? '（合併後全市計）' : '') : '無法比較' + metricName()]); }
-    if (s.kind === 'ly') { const cv = lyCov(state.slot, s.code); if (r && cv != null && cv < 97) lines.push(['此屆' + CODE2NAME[s.code] + '只有 ' + cv + '% 選票對得到村里，選區數字偏少']); lines.push(['點一下看選區內的村里']); }
+    if (s.kind === 'ly') { const cv = lyCov(state.slot, s.code); if (r && cv != null && cv < (state.slot === 'L2026' ? 100 : 97)) lines.push([CODE2NAME[s.code] + '約 ' + cv + '% 的有效票可對應到選區']); lines.push(['點一下看選區內的村里']); }
     if (s.kind === 'unit') lines.push(['點一下進入' + curOf(s.id)]);
     else if (natFine()) lines.push(['點一下看歷屆結果']);
     else if (s.kind === 'town') lines.push(['點一下看村里']);
@@ -775,32 +784,38 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
     const tot = {}, won = {}, chipOf = {}; let valid = 0, n = 0; const seen = new Set();
     const e0 = state.county && elOf(CF[state.county], state.slot);
     const byName = isNat(state.slot) || (e0 && Object.keys(e0.u).length === 1);
+    let hasVillageGroups = false;
     shapes.forEach((s) => {
-      const sk = s.kind + (s.c || '') + '|' + s.id; if (seen.has(sk)) return; seen.add(sk);
+      const group = s.kind === 'vill' && villageGroup(CF[s.c || state.county], s.id, state.slot);
+      if (group) hasVillageGroups = true;
+      const sk = s.kind + (s.c || '') + '|' + (group ? group[0] : s.id);
+      if (seen.has(sk)) return;
+      seen.add(sk);
       const r = recOf(s, state.slot); if (!r) return; n++;
       const key = byName ? r.win.name : RAMP[r.win.party].name; won[key] = (won[key] || 0) + 1;
       if (!natFine() && (!state.county || state.mode === 'town')) { valid += r.valid; r.vs.forEach((c) => { const kk = byName ? c.name : RAMP[c.party].name; tot[kk] = (tot[kk] || 0) + c.v; chipOf[kk] = c.party; }); }
       chipOf[key] = r.win.party;
     });
     if (natFine()) Object.keys(NAT.res[state.slot] || {}).forEach((u) => { const r = natRec(state.slot, u); if (!r) return; valid += r.valid; r.vs.forEach((c) => { const kk = byName ? c.name : RAMP[c.party].name; tot[kk] = (tot[kk] || 0) + c.v; chipOf[kk] = c.party; }); });
-    title.textContent = slotLabel(state.slot, true) + '　' + n + ' 個' + unitWord();
+    title.textContent = slotLabel(state.slot, true) + '　' + n + ' 個' + (hasVillageGroups ? '統計單位' : unitWord());
     const keys = Object.keys(chipOf).sort((a, b) => (tot[b] || 0) - (tot[a] || 0) || (won[b] || 0) - (won[a] || 0));
     keys.forEach((k) => {
       const row = document.createElement('div'); const l = document.createElement('span'); const chip = document.createElement('i'); chip.className = 'chip'; chip.style.background = RAMP[chipOf[k]].c[4];
       l.append(chip, document.createTextNode(k + (valid ? '　' + pct((tot[k] || 0) / valid * 100) : '')));
-      const b = document.createElement('b'); b.textContent = (won[k] || 0) + ' ' + (lyUnits() ? '區' : { county: '縣市', town: '區', vill: '里' }[lvOf()]); row.append(l, b); wins.appendChild(row);
+      const b = document.createElement('b'); b.textContent = (won[k] || 0) + ' ' + (hasVillageGroups ? '單位' : lyUnits() ? '區' : { county: '縣市', town: '區', vill: '里' }[lvOf()]); row.append(l, b); wins.appendChild(row);
     });
     if (lyUnits()) {
-      const low = Object.entries(LYD().cov[state.slot] || {}).filter(([c, v]) => v > 0 && v < 97 && (!state.county || c === state.county)).map(([c, v]) => CODE2NAME[c] + ' ' + v + '%');
+      const coverageThreshold = state.slot === 'L2026' ? 100 : 97;
+      const low = Object.entries(LYD().cov[state.slot] || {}).filter(([c, v]) => v > 0 && v < coverageThreshold && (!state.county || c === state.county)).map(([c, v]) => CODE2NAME[c] + ' ' + v + '%');
       note.textContent = (eraOf(state.slot) === 'A' ? '選區為2008到2016年的73區。' : '選區為2020年起的現行73區。') + (isLeg(state.slot) ? '立委選舉為各選區的實際結果。' : nccuSlot(state.slot) ? '依縣市、鄉鎮或可對應的村里得票加總至立委選區。' : '選區得票由村里加總。') + (low.length ? '部分縣市只有部分選票可對應選區：' + low.join('、') + '。' : '') + (state.slot === 'L2001' ? '只有台北、高雄兩市的選區有數字。' : '');
       arrows(); return;
     }
     if (natFine()) {
-      note.textContent = (isNat(state.slot) ? '得票率為全國加總' : '得票率是各黨在有選舉的縣市加總') + '，右邊是各' + (isNat(state.slot) ? (state.slot[0] === 'Q' ? '政黨' : '候選人') : '政黨') + '贏下的' + unitWord() + '數。可以用滾輪、手勢或右上角＋−放大，連續看全台' + unitWord() + '。' + (state.nlv === 'vill' && !hasVill() ? '這一屆中選會只有鄉鎮層級資料，村里看不到。' : '') + (state.base && state.nlv === 'vill' ? '村里很多，箭頭要放大到一定程度才會畫出來。' : '');
+      note.textContent = (isNat(state.slot) ? '得票率為全國加總' : '得票率是各黨在有選舉的縣市加總') + '，右邊是各' + (isNat(state.slot) ? (state.slot[0] === 'Q' ? '政黨' : '候選人') : '政黨') + '贏下的' + (hasVillageGroups ? '統計單位' : unitWord()) + '數。可以用滾輪、手勢或右上角＋−放大，連續看全台' + unitWord() + '。' + (state.nlv === 'vill' && !hasVill() ? '這一屆中選會只有鄉鎮層級資料，村里看不到。' : '') + (state.base && state.nlv === 'vill' ? '村里很多，箭頭要放大到一定程度才會畫出來。' : '');
       arrows(); return;
     }
     note.textContent = !state.county ? (isNat(state.slot) ? '得票率為全國加總，右邊是各' + (state.slot[0] === 'Q' ? '政黨' : '候選人') + '贏下的縣市數。' : isLeg(state.slot) ? '區域立委各選區候選人不同，這裡按政黨加總：得票率是各黨候選人在全國的得票，右邊是各黨得票最多的縣市數。' : '縣市長各縣市候選人不同，這裡按政黨歸類：得票率是各黨在有選舉的縣市加總，右邊是贏下的縣市數。') + (slotPre(state.slot) ? '縣市合併前，台中、台南、高雄的縣與市分開計算。' : '')
-      : state.mode === 'vill' ? '右邊是各候選人贏下的村里數。' : '得票率是全縣市加總（有效票為分母），右邊是贏下的鄉鎮市區數。';
+      : state.mode === 'vill' ? (hasVillageGroups ? '右邊是各候選人贏下的統計單位數，合併開票的村計為一組。' : '右邊是各候選人贏下的村里數。') : '得票率是全縣市加總（有效票為分母），右邊是贏下的鄉鎮市區數。';
     arrows();
   }
   function arrows() {
@@ -867,6 +882,13 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
     const nt = document.createElement('div'); nt.className = 'hint'; nt.textContent = '藍、綠欄為國民黨、民進黨候選人得票率（%）。點一列可切換到那一屆。';
     el.append(nm, sb);
     if (sel && sel.kind !== 'town-county') {
+      const group = sel.kind === 'vill' && villageGroup(cf, sel.id, state.slot);
+      if (group) {
+        const p = document.createElement('p');
+        p.className = 'hint';
+        p.textContent = group[1] + '合計';
+        el.appendChild(p);
+      }
       addProfile(el, profileOf(sel, state.slot), sel.kind === 'town');
       if (sel.kind === 'vill') addStations(el, cf, sel.id);
     }
@@ -1006,7 +1028,7 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
     const el = document.getElementById('noteBox'); el.replaceChildren();
     [
       '投票率為投票數除以選舉人數，廢票率為無效票數除以投票數。鄉鎮市區另列選舉人數占人口比。缺少分母或計數互相矛盾時顯示「—」。全台與縣市概況按人數及票數加總後計算。',
-      '村里層可切換2008至2021年的歷史村里界。跨年套圖按鄉鎮和村里名稱對照，沒有對應資料的區域以灰色標示。點選2026年村里可查看有資料的投開票所及鄰別。',
+      '村里層可切換2008至2021年的歷史村里界。跨年套圖按鄉鎮和村里名稱對照，沒有對應資料的區域以灰色標示。2026年連江縣的合併開票村顯示各組合計，每組計為一個統計單位。點選2026年村里可查看有資料的投開票所及鄰別。',
       '人口變形：勾選後每個村里的面積按2024年選舉人數重新分配（Gastner–Newman 擴散法），台北、新北等人多的地方放大，中央山脈幾乎縮成一條線，所以一眼看到的顏色比例就接近票數比例。縣市面積和人口比例的誤差大多在1%以內，澎湖做了單獨縮放；金門、連江維持原樣放在小框。變形時不顯示底圖。',
       '顏色：國民黨藍、民進黨綠、新黨黃、親民黨與2000年宋楚瑜橘、民眾黨與柯文哲（2014、2018、2024）、黃珊珊（2022）白，其他政黨與無黨籍紫；2026年新竹市高虹安、嘉義市張啓楷、嘉義縣吳品叡按國民黨計。底色由得票最多的候選人決定，深淺是他的得票率（以有效票為分母），從50%以下最淺到85%以上最深，每5個百分點一級。1997年縣市長列出所有候選人；其他屆次得票不到2%的候選人通常只計入有效票。',
       '縣市合併前（2010年以前）台中、台南、高雄的縣與市分開畫，各自是不同的選舉；台北縣即今新北市，桃園縣即今桃園市。比較變化時，全台這一層把縣與市合起來，用合併後的全市計算。縣市長選舉的屆次把同一輪的選舉放在一起：1997縣市長與1998北高市長、2001與2002、2005與2006、2009縣市長與2010五都市長。2022年嘉義市長因候選人過世延到12月18日重行選舉，也放在2022。',

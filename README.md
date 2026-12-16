@@ -18,7 +18,8 @@
 ## 資料來源
 
 - 《中華民國選舉和公民投票》圖層屬性提供各屆投票概況與鄉鎮人口，以及 2008–2020 年總統、立委、地方首長村里得票。以同屆地區和候選人號次比對，資料不足或候選人加總不符時沿用既有得票。2008、2009–2010、2012、2014–2016、2018–2020、2021 六版村里界來自各屆圖檔，2021 年參照圖取自第 17 案公投。依坐標範圍與地物位置確認採用 TWD97 / TM2 121 分帶，轉為 WGS84 經緯度。2022 年起三重與永和沿用 2021 年里界的河岸輪廓，得票仍依當屆資料。
-- 2026 年選舉概況補自中選會公開結果的整理檔，村里有效票與地圖一致才採用；2026 年 11 月人口取自內政部戶政司，按鄉鎮市區加總。缺少同屆人口數的地區留空。[縣市及鄉鎮](https://github.com/JT185-2026-election/2026-jt-election/blob/main/web/data/mayor.json) · [村里](https://www.taiwanvotes.tw/) · [資料集.tw 戶籍人口](https://xn--qev058fnvg.tw/topics/%E4%BA%BA%E5%8F%A3/)
+- 2026 年選舉概況採用中選會公開結果的整理檔，逐里對照並核對鄉鎮和縣市加總。臺北市中山區康樂里候選人得票採更正後數字。連江縣 7 組合併開票以原公布範圍計票，`villageGroups` 把各村指向同一組合計。2026 年 11 月人口取自內政部戶政司，按鄉鎮市區加總。缺少同屆人口數的地區留空。[中選會正式結果](https://db.cec.gov.tw/ElecTable/Election/ElecTickets?areaCode=00&cityCode=000&dataLevel=C&dataType=tickets&deptCode=000&legisId=00&liCode=0000&prvCode=00&subjectId=C1&themeId=30c6d409ffd4adbb8c006ce93b1527a1&typeId=ELC) · [村里資料](https://www.taiwanvotes.tw/download/) · [資料集.tw 戶籍人口](https://xn--qev058fnvg.tw/topics/%E4%BA%BA%E5%8F%A3/)
+- 2026 年預設村里界採國土測繪中心 2026-11-26 版，包含同包另附的屏東縣瑪家鄉三和村。新北市三重與永和採 2021 年里界。跨年套圖以所選圖資為準。[政府資料開放平臺](https://data.gov.tw/dataset/7438)
 - 2026 年村里明細中的投開票所名稱與鄰別取自中選會資料的公開整理檔，依縣市、鄉鎮與村里名稱連結。僅有村里名稱或缺少鄰號時顯示「僅列村里」。[投開票所資料](https://github.com/chichawang/2026_taiwan_vote_result/tree/main/docs/data/stations)
 - 1997 年縣市長、2004 年總統：縣市、鄉鎮市區、村里票數採國立政治大學選舉研究中心的候選人得票明細。1997 年收錄全部 80 位候選人。台南舊中區與西區在鄉鎮層合計為中西區。[1997 年候選人明細](https://vote.nccu.edu.tw/cec/vote3.asp?pass1=N9AA%3FI8888888888iii%28%28) · [2004 年全國候選人明細](https://vote.nccu.edu.tw/cec/vote3.asp?pass1=I%3A88%3CI8888888888iii%28%28) · [2004 年各縣市候選人明細](https://vote.nccu.edu.tw/cec/vote312.asp?pass1=I%3A88%3CIAA8888888888)
 - 1994–2024 年其他場次：中選會選舉資料庫 voteData，含與 1997 年同列的 1998 年北高市長。組合場次的立委選區加總也採用政大的 1998 年村里得票。[kiang/db.cec.gov.tw](https://github.com/kiang/db.cec.gov.tw) · [政大 1998 年北高市長明細](https://vote.nccu.edu.tw/cec/vote3_d.asp?pass1=L9AA%40I8888888888iii)
