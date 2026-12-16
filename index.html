@@ -175,6 +175,7 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
       <section class="card">
         <h2 id="sumTitle">—</h2>
         <div id="overview"></div>
+        <p class="hint" id="recountNote" hidden>花蓮、雲林的票數採選委會公布的原開票明細，逐里重計數字待公布。</p>
         <div class="wins" id="wins"></div>
         <p class="hint" id="sumNote"></p>
       </section>
@@ -777,6 +778,8 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
   function summary() {
     const title = document.getElementById('sumTitle'), wins = document.getElementById('wins'), note = document.getElementById('sumNote');
     wins.replaceChildren();
+    document.getElementById('recountNote').hidden = state.slot !== 'L2026' ||
+      (state.county && !['10009', '10015'].includes(state.county));
     const overview = document.getElementById('overview');
     overview.replaceChildren();
     const combined = totals(state.slot, state.county && CF[state.county]);

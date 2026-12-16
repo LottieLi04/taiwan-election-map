@@ -23,7 +23,7 @@
 - 2026 年村里明細中的投開票所名稱與鄰別取自中選會資料的公開整理檔，依縣市、鄉鎮與村里名稱連結。僅有村里名稱或缺少鄰號時顯示「僅列村里」。[投開票所資料](https://github.com/chichawang/2026_taiwan_vote_result/tree/main/docs/data/stations)
 - 1997 年縣市長、2004 年總統：縣市、鄉鎮市區、村里票數採國立政治大學選舉研究中心的候選人得票明細。1997 年收錄全部 80 位候選人。台南舊中區與西區在鄉鎮層合計為中西區。[1997 年候選人明細](https://vote.nccu.edu.tw/cec/vote3.asp?pass1=N9AA%3FI8888888888iii%28%28) · [2004 年全國候選人明細](https://vote.nccu.edu.tw/cec/vote3.asp?pass1=I%3A88%3CI8888888888iii%28%28) · [2004 年各縣市候選人明細](https://vote.nccu.edu.tw/cec/vote312.asp?pass1=I%3A88%3CIAA8888888888)
 - 1994–2024 年其他場次：中選會選舉資料庫 voteData，含與 1997 年同列的 1998 年北高市長。組合場次的立委選區加總也採用政大的 1998 年村里得票。[kiang/db.cec.gov.tw](https://github.com/kiang/db.cec.gov.tw) · [政大 1998 年北高市長明細](https://vote.nccu.edu.tw/cec/vote3_d.asp?pass1=L9AA%40I8888888888iii)
-- 2026 年：中選會各縣市「縣市長選舉候選人在各投開票所得票數一覽表」，依村里加總。
+- 截至 2026-12-16，花蓮、雲林仍使用選委會的原開票明細。花蓮地院已公布全縣重新計票合計，逐里重計資料待選委會公布。[花蓮地院重新計票公告](https://www.judicial.gov.tw/tw/dl-280376-468691bb5de447a885ec000a67ac4b61.html)
 - 村里界：`pre2010` 為運輸研究所的五都合併前圖資，圖檔未載明測繪日期。`20121113` 為國土資訊圖資資訊中心的村里圖；2014 年起為內政部國土測繪中心各版。地圖顯示實際版本，早年缺少同年邊界時用歷史版本近似。金門、連江早期分別用 2017、2012 年版；1997 與 2004 年未對到圖資的村里得票可在鄉鎮明細查看。[合併前圖資](https://github.com/g0v/twgeojson#cc0-10-universal) · [2012 年村里圖](https://github.com/ronnywang/twgeojson#村里界圖) · [歷史圖資存檔](https://github.com/kiang/taiwan_basecode/tree/gh-pages/cunli/s_topo)
 - 人口變形使用現有的 2024 年人口基準。新增的歷史村里圖沿用同一套位移場，按座標插值變形。
 - 鄉鎮市區與縣市界：[taiwan-atlas](https://github.com/dkaoster/taiwan-atlas)。
