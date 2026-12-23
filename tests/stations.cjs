@@ -1,0 +1,51 @@
+// Run with Node.js. No dependencies or network access required.
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const fs = require('node:fs');
+const read = file => JSON.parse(fs.readFileSync(path.join(__dirname, '..', file)));
+const nat = read('d/nat.json');
+const expected = {
+  P2020:17226, Q2020:17226, Y2020:17224,
+  'R2021-17':17479, 'R2021-18':17479, 'R2021-19':17479, 'R2021-20':17479,
+  L2022:17649, P2024:17795, Q2024:17795, Y2024:17795, 'R2025-21':17832, L2026:18248
+};
+const sum = xs => xs.reduce((a,b) => a+b, 0);
+for (const [slot,count] of Object.entries(expected)) {
+  const year = slot.slice(1,5);
+  let total = 0, mapped = 0;
+  for (const [name,code] of Object.entries(nat.code)) {
+    const id = slot+'_'+code;
+    const {c,v,r} = read('d/stations/'+id+'.json');
+    const numbers = Object.keys(r).map(Number);
+    const linked = new Set(Object.values(v).flat());
+    const areas = new Set(Object.values(v).filter(ns=>ns.length===1).flat());
+    for (const n of linked) assert.ok(r[n],id+' #'+n);
+    for (const n of numbers) {
+      const [district,votes,[electors,cast,invalid]] = r[n];
+      assert.equal(votes.length,c[district].length+1,id);
+      assert.equal(sum(votes.slice(0,-1)),votes.at(-1),id);
+      assert.equal(votes.at(-1),cast-invalid,id);
+      assert.ok(cast<=electors && invalid>=0,id);
+      if (!linked.has(n)) assert.ok(code==='10020' && r[n][5].includes('原住民'),id);
+    }
+    assert.equal(sum(numbers.map(n=>r[n][1].at(-1))), nat.res[slot][name].v.at(-1),id);
+    if (code==='63000') {
+      const g = read('g/stations/'+year+'_'+code+'.json');
+      for (const {properties:{k,n}} of g.objects.stations.geometries) {
+        assert.ok(v[k].includes(n) && !areas.has(n),id+' #'+n);
+        areas.add(n);
+      }
+      for (const ns of Object.values(v)) {
+        assert.ok(ns.every(n=>areas.has(n)) || ns.every(n=>!areas.has(n)),id);
+      }
+      if (slot==='L2026') {
+        const [district,votes] = r[929];
+        assert.equal(votes[c[district].findIndex(([name])=>name==='蔣萬安')],353);
+      }
+    }
+    total += numbers.length;
+    mapped += areas.size;
+  }
+  assert.equal(total,count,slot);
+  console.log(slot,total,'stations,',mapped,'with polygons');
+}
