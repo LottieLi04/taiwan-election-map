@@ -100,6 +100,17 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
 .polls p{margin:5px 0;font-size:12px;overflow-wrap:anywhere}
 .rateScale{display:grid;grid-template-columns:repeat(6,1fr);gap:3px;font-variant-numeric:tabular-nums}
 .rateScale span{padding-top:3px;border-top:12px solid;text-align:center}
+.elections{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;flex-basis:100%;min-width:0}
+.elections .grp-l{min-width:4.2em}
+.elections button{padding-inline:9px}
+.events{display:flex;gap:10px 22px;flex-wrap:wrap;flex-basis:100%;border-block:1px solid var(--line);padding-block:10px;min-width:0}
+.events label{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:8px;max-width:100%}
+.events select{min-width:0;max-width:100%;width:16em;overflow:hidden;text-overflow:ellipsis}
+.events select.chosen{background:var(--sel);color:var(--sel-fg)}
+.events select option{background:var(--panel);color:var(--fg)}
+#caseNote{font-size:14px;color:var(--fg);line-height:1.7}
+#caseNote strong{margin-right:10px}
+@media(max-width:600px){.events label{width:100%;display:grid;grid-template-columns:4.5em minmax(0,1fr)}.events select{width:100%}.seg button{min-height:32px}}
 .maphint{max-width:calc(100% - 24px)}
 .det{overflow-x:auto}
 </style>
@@ -107,14 +118,25 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
 <div class="wrap">
   <header>
     <h1>台灣選舉里級地圖</h1>
-    <p class="sub">1994到2026年全台總統、縣市長與立委選舉。可以點進縣市、鄉鎮一層層看，也可以在全台地圖切到鄉鎮或村里層級，直接放大連續看；每一層都可以疊上相對任何一屆的變化箭頭。</p>
+    <p class="sub">1993–2026 年選舉、公投與罷免。點選縣市或鄉鎮查看村里，亦可切換全台圖層。</p>
   </header>
 
   <div class="bar" role="toolbar" aria-label="地圖設定">
-    <div class="grp"><span class="grp-l">總統</span><div class="seg" id="segP"></div></div>
-    <div class="grp"><span class="grp-l">縣市長</span><div class="seg" id="segL"></div></div>
-    <div class="grp"><span class="grp-l">區域立委</span><div class="seg" id="segY"></div></div>
-    <div class="grp"><span class="grp-l">不分區</span><div class="seg" id="segQ"></div></div>
+    <div class="elections">
+      <div class="grp"><span class="grp-l">總統</span><div class="seg" id="segP"></div></div>
+      <div class="grp"><span class="grp-l">區域立委</span><div class="seg" id="segY"></div></div>
+      <div class="grp"><span class="grp-l">不分區</span><div class="seg" id="segQ"></div></div>
+    </div>
+    <div class="elections">
+      <div class="grp"><span class="grp-l">直轄市長</span><div class="seg" id="segM"></div></div>
+      <div class="grp"><span class="grp-l">縣市長</span><div class="seg" id="segC"></div></div>
+      <div class="grp"><span class="grp-l">首長合看</span><div class="seg" id="segL"></div></div>
+    </div>
+    <div class="events">
+      <label>公民投票<select class="sel" id="refSel"></select></label>
+      <label>罷免投票<select class="sel" id="recallSel"></select></label>
+      <label>補選<select class="sel" id="bySel"></select></label>
+    </div>
     <div class="grp">
       <label class="grp-l" for="shade">地圖指標</label>
       <select id="shade" class="sel">
@@ -154,6 +176,7 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
       <label class="grp-l" for="baseMap">底圖</label><select id="baseMap" class="sel"><option value="carto">淺色地圖</option><option value="osm">OSM 標準</option><option value="none">無</option></select></div>
   </div>
 
+  <div class="hint" id="caseNote" hidden></div>
   <nav class="crumb" id="crumb" aria-label="目前位置"></nav>
 
   <div class="stage">
@@ -211,6 +234,9 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
   const CLS = [55, 60, 65, 70, 75, 80, 85];
   const LAB = ['50', '55', '60', '65', '70', '75', '80', '85'];
   const RAMP = {
+    yes: { name: '同意', c: ['#b2dfda','#79ccc0','#47b4a7','#269f94','#14877e','#0b6d68','#075551','#003e3b'] },
+    no: { name: '不同意', c: ['#fbd5be','#f9b789','#f4975c','#ed7837','#d95620','#b63e16','#913016','#6f2411'] },
+    tie: { name: '同票', c: Array(8).fill('#a59db0') },
     k: { name: '國民黨', c: ['#59fbfd', '#27bdd6', '#2c80da', '#2b4ee0', '#2c35da', '#2409ba', '#2c1682', '#150d40'] },
     d: { name: '民進黨', c: ['#92e533', '#6ae330', '#7ec931', '#2db82b', '#1f9c24', '#337a2c', '#2e5129', '#124117'] },
     n: { name: '新黨', c: ['#fff35c', '#ffe12e', '#f5cc12', '#e0b000', '#c49600', '#a37c00', '#7d5f00', '#574200'] },
@@ -240,18 +266,38 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
     const sorted = vs.slice().sort((a, b) => b.v - a.v);
     let kv = 0, dv = 0, hasK = false, hasD = false;
     vs.forEach((c) => { if (c.party === 'k') { kv += c.v; hasK = true; } if (c.party === 'd') { dv += c.v; hasD = true; } });
-    return { vs, valid, win: sorted[0], lead: sorted[0].s - (sorted[1] ? sorted[1].s : 0), ks: hasK ? kv / valid * 100 : null, ds: hasD ? dv / valid * 100 : null, kv: hasK ? kv : null, dv: hasD ? dv : null };
+    const tied = sorted.length > 1 && sorted[0].v === sorted[1].v;
+    const winner = tied ? { name: '同票', party: 'tie', s: sorted[0].s } : sorted[0];
+    return { vs, valid, win: winner, lead: sorted[0].s - (sorted[1] ? sorted[1].s : 0), ks: hasK ? kv / valid * 100 : null, ds: hasD ? dv / valid * 100 : null, kv: hasK ? kv : null, dv: hasD ? dv : null };
   }
   const slotPre = (s) => SL[s] && SL[s].pre;
   const isPres = (s) => s[0] === 'P';
   const isLeg = (s) => s[0] === 'Y';
-  const isNat = (s) => s[0] === 'P' || s[0] === 'Q'; // one nationwide race (president, party list)
+  const isNat = (s) => s[0] === 'P' || s[0] === 'Q' || !!SL[s]?.event; // one nationwide race (president, party list)
   function unitOf(cur, ts, slot) {
     const old = NAT.old[cur];
     if (slotPre(slot) && old) return old.includes(ts) ? cur : cur.slice(0, 2) + '縣';
     return cur;
   }
-  function elOf(cf, slot) { return cf.el.find((e) => e.s === slot); }
+  const dataSlot = (slot) => SL[slot]?.shared || slot;
+  const isBallot = (slot) => slot[0] === 'D' || slot[0] === 'R';
+  const byYear = (id) => Number.parseInt(id.slice(1), 10);
+  const caseData = new Map();
+  function elOf(cf, slot) {
+    if (!cf) return null;
+    const sl = SL[slot];
+    if (sl?.shared && !NAT.res[slot][cf.name]) return null;
+    if (sl?.event) return sl.units[cf.code];
+    return cf.el.find((e) => e.s === dataSlot(slot));
+  }
+  function eventRows(cf, slot) {
+    return caseData.get(slot)?.[cf.code];
+  }
+  function regionName(cf, town) {
+    const units = Object.keys(elOf(cf, state.slot)?.u || {});
+    if (units.length === 1) return units[0];
+    return town ? unitOf(cf.name, town, state.slot) : cf.name;
+  }
   const ALIAS = { '新北市': '台北縣', '桃園市': '桃園縣' };
   function unitKey(slot, unit) { const res = NAT.res[slot] || {}; return res[unit] ? unit : (ALIAS[unit] && res[ALIAS[unit]] ? ALIAS[unit] : unit); }
   function natRec(slot, unit) { const r = NAT.res[slot] && NAT.res[slot][unitKey(slot, unit)]; return r ? mk(r.v, r.c) : null; }
@@ -270,15 +316,15 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
   }
   function townRec(cf, ts, slot) {
     const e = elOf(cf, slot); if (!e) return null;
-    const arr = cf.t[ts] && cf.t[ts][slot]; return arr ? mk(arr, candsOf(e, cf.name, ts, slot)) : null;
+    const arr = SL[slot].event ? eventRows(cf, slot)?.t[ts] : cf.t[ts]?.[dataSlot(slot)]; return arr ? mk(arr, candsOf(e, cf.name, ts, slot)) : null;
   }
   function villageGroup(cf, vk, slot) {
-    return cf?.villageGroups?.[slot]?.[vk];
+    return cf?.villageGroups?.[dataSlot(slot)]?.[vk];
   }
   function villRec(cf, vk, slot) {
     const e = elOf(cf, slot); if (!e) return null;
     const key = villageGroup(cf, vk, slot)?.[0] || vk;
-    const arr = cf.v[key]?.[slot]; if (!arr) return null;
+    const arr = SL[slot].event ? eventRows(cf, slot)?.v[key] : cf.v[key]?.[dataSlot(slot)]; if (!arr) return null;
     if (isLeg(slot)) return mk(arr.slice(1), e.d[e.ds[arr[0]]]);
     return mk(arr, candsOf(e, cf.name, vk.split('|')[0], slot));
   }
@@ -286,9 +332,17 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
   // two sets of legislative districts: 2008–2016 (era A) and 2020 onward (era B, current)
   const eraOf = (slot) => (isLeg(slot) && parseInt(slot.slice(1)) <= 2016 ? 'A' : 'B');
   const LYD = () => (eraOf(state.slot) === 'A' ? LYA : LY);
-  function lyRec(slot, id) { const D = LYD(); const r = D.res[slot] && D.res[slot][id]; return r ? mk(r.v, r.c) : null; }
+  function districtRow(slot, id) {
+    const d = LYD();
+    if (SL[slot]?.shared && !NAT.res[slot][id.replace(/^A/, '').slice(0, -2)]) return null;
+    return d.res[dataSlot(slot)]?.[id];
+  }
+  function lyRec(slot, id) {
+    const row = districtRow(slot, id);
+    return row ? mk(row.v, row.c) : null;
+  }
   function lyFeatures() { const era = eraOf(state.slot); if (!LYALL[era]) { const T = era === 'A' ? LYTA : LYT; LYALL[era] = topojson.feature(T, Object.values(T.objects)[0]).features; } return LYALL[era]; }
-  function lyCov(slot, code) { const D = LYD(); const c = D.cov[slot] && D.cov[slot][code]; return c == null ? null : c; }
+  function lyCov(slot, code) { const D = LYD(); const c = D.cov[dataSlot(slot)]?.[code]; return c == null ? null : c; }
   function fillOf(r) { const ramp = RAMP[r.win.party] || RAMP.o; return d3.scaleThreshold().domain(CLS).range(ramp.c)(r.win.s); }
   function metricOf(r) {
     if (!r) return null;
@@ -305,6 +359,9 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
   const dirWords = () => ({ margin: ['偏綠', '偏藍'], k: ['國民黨得票率下降', '國民黨得票率上升'], d: ['民進黨得票率上升', '民進黨得票率下降'] })[state.metric];
   function slotLabel(s, unit) {
     const sl = SL[s]; if (!sl) return s;
+    if (sl.event) return sl.year + ' ' + sl.label;
+    if (/^[MC]/.test(s)) return sl.label + ' ' + sl.k;
+    if (s[0] === 'L' && !state.county) return sl.label + ' 地方首長';
     if (isPres(s)) return sl.label + ' 總統';
     if (isLeg(s)) return sl.label + ' 區域立委';
     if (s[0] === 'Q') return sl.label + ' 不分區';
@@ -316,7 +373,7 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
   const lvOf = () => (state.county ? state.mode : state.nlv);
   const unitWord = () => (lyUnits() ? '立委選區' : { county: '縣市', town: '鄉鎮市區', vill: '村里' }[lvOf()]);
   const CODES = () => Object.values(NAT.code);
-  const nccuSlot = (slot) => slot === 'P2004' || slot === 'L1997';
+  const nccuSlot = (slot) => ['P2004','C1993','C1997'].includes(slot);
   const shade = document.getElementById('shade');
   const vintage = document.getElementById('vintage');
   const indicators = {
@@ -331,9 +388,14 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
   }
   function profileOf(s, slot) {
     if (s.kind === 'unit') return NAT.res[slot]?.[unitKey(slot, s.id)]?.p;
-    if (s.kind === 'ly') return LYD().res[slot]?.[s.id]?.p;
+    if (s.kind === 'ly') return districtRow(slot, s.id)?.p;
     const cf = CF[s.c || state.county];
-    const data = cf?.profiles?.[slot];
+    if (!elOf(cf, slot)) return null;
+    if (SL[slot].event) {
+      const event = eventRows(cf, slot);
+      return s.kind === 'town' ? event?.tp[s.ts] : event?.vp[s.id];
+    }
+    const data = cf.profiles?.[dataSlot(slot)];
     if (s.kind === 'town') return data?.t?.[s.ts];
     return data?.v?.[villageGroup(cf, s.id, slot)?.[0] || s.id];
   }
@@ -370,7 +432,7 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
     container.appendChild(dl);
   }
   function addStations(container, cf, key) {
-    const rows = cf.stations?.[state.slot]?.[key];
+    const rows = cf.stations?.[dataSlot(state.slot)]?.[key];
     if (!rows?.length) return;
     const list = document.createElement('details');
     list.className = 'polls';
@@ -386,11 +448,30 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
     container.appendChild(list);
   }
   function boundaryLabel(version) {
+    if (version.startsWith('case')) return '當次投票範圍';
+    if (version.startsWith('metro')) return version.slice(5) + ' 年直轄市';
     if (version.startsWith('map')) return vintage.querySelector('option[value="' + version + '"]').textContent;
     return version === 'pre2010' ? '五都合併前圖資' : `${version.slice(0, 4)}-${version.slice(4, 6)}-${version.slice(6, 8)}`;
   }
-  function verOf(code) { if (state.vintage) return state.vintage; const cf = CF[code]; const e = elOf(cf, state.slot); return e && e.g ? e.g : (cf.el.slice().reverse().find((x) => x.g) || {}).g; }
-  const hasVill = () => CODES().some((c) => CF[c] && (elOf(CF[c], state.slot) || {}).g);
+  function adminVersion() {
+    const sl = SL[state.slot];
+    if (sl.code) return sl.g;
+    if (state.vintage) return state.vintage;
+    if (sl.event) return sl.g || 'pre2010';
+    const year = byYear(state.slot);
+    if (state.slot.startsWith('M') && year < 2010) return 'metro' + year;
+    return ({2008:'map2008',2009:'map2009-10',2010:'map2009-10',2012:'map2012',
+      2014:'map2014-16',2016:'map2014-16',2018:'map2018-20',2020:'map2018-20',
+      2022:'20221118',2024:'2024',2026:'20261126'})[year] || 'pre2010';
+  }
+  function verOf(code) {
+    const v = adminVersion();
+    if (v.startsWith('metro') && !['63000','64000'].includes(code)) return null;
+    if (v === '2024') return elOf(CF[code], 'P2024').g;
+    if (v === 'pre2010' && ['09007','09020'].includes(code)) return elOf(CF[code], 'P1996').g;
+    return v;
+  }
+  const hasVill = () => state.slot !== 'C2001' && (!SL[state.slot].event || !!SL[state.slot].g);
 
   // ---------- loading ----------
   const jget = (u) => fetch(u).then((r) => { if (!r.ok) throw new Error(u); return r.json(); });
@@ -409,8 +490,8 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
   }
   // The 2022 and 2024 New Taipei layers use the older riverbank outlines.
   function useRiverbank(code, version) {
-    const year = Number(state.slot.slice(1));
-    return code === '65000' && !state.vintage && year >= 2022 && year < 2026 && !version.startsWith('map');
+    const year = byYear(state.slot);
+    return code === '65000' && !SL[state.slot].event && !state.vintage && year >= 2022 && year < 2026 && !version.startsWith('map');
   }
   async function villageFeatures(code, version) {
     if (!useRiverbank(code, version)) return loadGeo(code, version);
@@ -427,31 +508,60 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
   async function useGeoSet() {
     const k = gdir();
     if (!GSET[k]) { const [tw, lyt, lyta] = await Promise.all([jget(k + 'tw.json'), jget(k + 'ly.json'), jget(k + 'lyA.json')]); GSET[k] = { tw, lyt, lyta }; }
+    if (k !== gdir()) return;
     TW = GSET[k].tw; LYT = GSET[k].lyt; LYTA = GSET[k].lyta;
-    Object.keys(LYALL).forEach((x) => delete LYALL[x]); NATF = null; TOWNF = {};
+    Object.keys(LYALL).forEach((x) => delete LYALL[x]);
   }
 
   // ---------- geometry for the national / county level ----------
-  let NATF = null, TOWNF = {};
-  function nationalFeatures(pre) {
-    const cs = TW.objects.counties.geometries, ts = TW.objects.towns.geometries;
-    const out = [];
-    cs.forEach((g) => {
-      const name = g.properties.cn, code = g.properties.c, old = NAT.old[name];
-      if (pre && old) {
-        const inCity = ts.filter((t) => t.properties.c === code && old.includes(t.properties.k));
-        const inCounty = ts.filter((t) => t.properties.c === code && !old.includes(t.properties.k));
-        out.push({ id: name, name, code, f: { type: 'Feature', geometry: topojson.merge(TW, inCity) } });
-        out.push({ id: name.slice(0, 2) + '縣', name: name.slice(0, 2) + '縣', code, f: { type: 'Feature', geometry: topojson.merge(TW, inCounty) } });
-      } else {
-        out.push({ id: name, name, code, f: topojson.feature(TW, g) });
+  // Administrative outlines are unions of the rendered village polygons.
+  const adminCache = new Map();
+  let admin;
+  async function getAdmin(version) {
+    const key = gdir() + 'admin/' + version + '.json';
+    if (!adminCache.has(key)) {
+      const topology = await jget(key);
+      const layers = {};
+      for (const [name, object] of Object.entries(topology.objects)) {
+        layers[name] = topojson.feature(topology, object).features;
       }
-    });
-    return out;
+      layers.seams = {};
+      for (const [name, keys] of Object.entries(NAT.old)) {
+        const code = NAT.code[name];
+        const geometries = topology.objects.towns.geometries.filter((g) => g.properties.c === code);
+        if (geometries.length) {
+          layers.seams[code] = topojson.mesh(topology, {type:'GeometryCollection', geometries},
+            (a, b) => a !== b && keys.includes(a.properties.k) !== keys.includes(b.properties.k));
+        }
+      }
+      adminCache.set(key, layers);
+    }
+    return adminCache.get(key);
+  }
+  async function loadAdmin() {
+    const ver = adminVersion();
+    if (!ver.startsWith('metro')) return getAdmin(ver);
+    const [base, cities] = await Promise.all([getAdmin('pre2010'), getAdmin(ver)]);
+    const combined = {seams: {...base.seams, ...cities.seams}};
+    for (const name of ['towns','counties','historic']) {
+      const outside = base[name].filter((f) => !['63000','64000'].includes(f.properties.c));
+      combined[name] = outside.concat(cities[name]);
+    }
+    return combined;
+  }
+  function nationalFeatures(pre) {
+    const features = pre ? admin.counties.filter((f) => !NAT.old[f.properties.cn]).concat(admin.historic) : admin.counties;
+    return features.map((f) => ({id:f.properties.cn, name:f.properties.cn, code:f.properties.c, f}));
   }
   function townFeatures(code) {
-    if (!TOWNF[code]) TOWNF[code] = TW.objects.towns.geometries.filter((g) => g.properties.c === code).map((g) => topojson.feature(TW, g));
-    return TOWNF[code];
+    return admin.towns.filter((f) => f.properties.c === code);
+  }
+  function drawSeam(code, width) {
+    const seam = admin.seams[code];
+    if (!seam) return;
+    gLines.append('path').attr('class','old-border').attr('d', path(seam))
+      .attr('vector-effect', 'non-scaling-stroke').style('fill','none').style('stroke','var(--ink)')
+      .style('stroke-width',width).style('stroke-dasharray','5 3');
   }
   const INSET = ['09020', '09007'];
 
@@ -472,10 +582,15 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
     const version = ++drawVersion;
     loadingEl.hidden = false;
     try {
-      if (state.county) await loadCounty(state.county);
+      const slot = state.slot;
+      const loadEvent = async () => {
+        if (SL[slot].event && !caseData.has(slot)) caseData.set(slot, await jget('d/ballots/' + slot + '.json'));
+      };
+      const [nextAdmin] = await Promise.all([loadAdmin(), loadEvent(),
+        state.county ? loadCounty(state.county) : natFine() ? Promise.all(CODES().map(loadCounty)) : null]);
+      if (version !== drawVersion) return;
       let vfeat = null;
       if (natFine()) {
-        await Promise.all(CODES().map(loadCounty));
         if (state.nlv === 'vill') { vfeat = {}; await Promise.all(CODES().map(async (c) => { const v = verOf(c); if (v) vfeat[c] = await villageFeatures(c, v); })); }
       } else if (state.county && state.mode === 'vill') {
         const ver = verOf(state.county);
@@ -483,6 +598,15 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
       }
       if (version !== drawVersion) return;
       box.querySelectorAll('.err').forEach((node) => node.remove());
+      admin = nextAdmin;
+      if (state.county && state.town && !townRec(CF[state.county], state.town, slot)) {
+        state.sel = null;
+        state.town = null;
+      }
+      if (state.county && state.town && (!state.sel || state.sel.kind === 'town-county' || state.sel.kind === 'town')) {
+        const focus = townFeatures(state.county).find((f) => f.properties.k === state.town);
+        if (focus) state.sel = {kind:'town', ts:state.town, id:state.town, name:focus.properties.t};
+      }
       build(vfeat);
     } catch (err) {
       if (version !== drawVersion) return;
@@ -509,27 +633,23 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
       else if (lv === 'county') all = nationalFeatures(pre).map((s) => ({ ...s, kind: 'unit' }));
       else if (lv === 'town') all = CODES().flatMap((c) => townFeatures(c).map((f) => ({ id: f.properties.k, name: f.properties.t, kind: 'town', ts: f.properties.k, c, code: c, f })));
       else all = CODES().flatMap((c) => (vfeat[c] || []).map((f) => ({ id: f.properties.k, name: f.properties.t + f.properties.v, kind: 'vill', ts: f.properties.k.split('|')[0], c, code: c, f })));
-      proj = d3.geoMercator().fitExtent([[W < 560 ? W * 0.12 : W * 0.22, W < 560 ? 12 : 36], [W - (W < 560 ? 40 : 16), H - 30]], { type: 'FeatureCollection', features: nationalFeatures(false).filter((s) => !INSET.includes(s.code)).map((s) => s.f) });
+      proj = d3.geoMercator().fitExtent([[W < 560 ? W * 0.12 : W * 0.22, W < 560 ? 12 : 36], [W - (W < 560 ? 40 : 16), H - 30]], { type: 'FeatureCollection', features: topojson.feature(TW, TW.objects.counties).features.filter((f) => !INSET.includes(f.properties.c)) });
       path = d3.geoPath(proj);
       all.filter((s) => !INSET.includes(s.code)).forEach((s) => shapes.push({ ...s, d: path(s.f), px: path.centroid(s.f) }));
       const lineCodes = (f) => !INSET.includes(f.properties.c);
       if (lv === 'town' || lv === 'vill') {
-        if (lv === 'vill') gLines.selectAll('path.t').data(TW.objects.towns.geometries.filter((g) => lineCodes(g)).map((g) => topojson.feature(TW, g))).join('path').attr('class', 't').attr('d', path).attr('vector-effect', 'non-scaling-stroke')
+        if (lv === 'vill') gLines.selectAll('path.t').data(admin.towns.filter(lineCodes)).join('path').attr('class', 't').attr('d', path).attr('vector-effect', 'non-scaling-stroke')
           .style('fill', 'none').style('stroke', 'var(--ink)').style('stroke-width', 0.7).style('stroke-opacity', 0.55);
-        gLines.selectAll('path.c').data(TW.objects.counties.geometries.filter((g) => lineCodes(g)).map((g) => topojson.feature(TW, g))).join('path').attr('class', 'c').attr('d', path).attr('vector-effect', 'non-scaling-stroke')
+        gLines.selectAll('path.c').data(admin.counties.filter(lineCodes)).join('path').attr('class', 'c').attr('d', path).attr('vector-effect', 'non-scaling-stroke')
           .style('fill', 'none').style('stroke', 'var(--ink)').style('stroke-width', 1.4).style('stroke-opacity', 0.85);
-        if (pre && !state.ly) Object.keys(NAT.old).forEach((cn) => {
-          const old = NAT.old[cn], geoms = TW.objects.towns.geometries.filter((g) => g.properties.c === NAT.code[cn]);
-          gLines.append('path').attr('d', path(topojson.mesh(TW, { type: 'GeometryCollection', geometries: geoms }, (a, b) => a !== b && old.includes(a.properties.k) !== old.includes(b.properties.k))))
-            .attr('vector-effect', 'non-scaling-stroke').style('fill', 'none').style('stroke', 'var(--ink)').style('stroke-width', 1.8).style('stroke-dasharray', '5 3');
-        });
+        if (pre && !state.ly) Object.keys(admin.seams).forEach((code) => drawSeam(code, 1.8));
         if (state.ly) gLines.selectAll('path.ly').data(lyFeatures().filter(lineCodes)).join('path').attr('class', 'ly').attr('d', path).attr('vector-effect', 'non-scaling-stroke')
           .style('fill', 'none').style('stroke', 'var(--fg)').style('stroke-width', 2.2).style('stroke-opacity', 0.9);
       }
       // insets for Kinmen and Matsu
       const narrow = W < 560, iw = narrow ? Math.min(W * 0.26, 110) : Math.min(W * 0.2, 150), ih = iw * 0.8;
       INSET.forEach((code, i) => {
-        const cfeat = topojson.feature(TW, TW.objects.counties.geometries.find((g) => g.properties.c === code));
+        const cfeat = admin.counties.find((f) => f.properties.c === code);
         const x0 = 12, y0 = narrow ? H - (2 - i) * (ih + 22) - 8 : 44 + i * (ih + 26);
         const pj = d3.geoMercator().fitExtent([[x0 + 6, y0 + 6], [x0 + iw - 6, y0 + ih - 6]], cfeat); const pth = d3.geoPath(pj);
         gIns.append('rect').attr('x', x0).attr('y', y0).attr('width', iw).attr('height', ih).attr('rx', 4).style('fill', 'var(--panel)').style('stroke', 'var(--line)');
@@ -556,12 +676,7 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
         gLines.selectAll('path.ly').data(lyf).join('path').attr('class', 'ly').attr('d', path).attr('vector-effect', 'non-scaling-stroke')
           .style('fill', 'none').style('stroke', 'var(--fg)').style('stroke-width', 2.6).style('stroke-opacity', 0.9);
       }
-      const old = NAT.old[cf.name];
-      if (pre && old && !state.ly) {
-        const geoms = TW.objects.towns.geometries.filter((g) => g.properties.c === state.county);
-        gLines.append('path').attr('d', path(topojson.mesh(TW, { type: 'GeometryCollection', geometries: geoms }, (a, b) => a !== b && old.includes(a.properties.k) !== old.includes(b.properties.k))))
-          .attr('vector-effect', 'non-scaling-stroke').style('fill', 'none').style('stroke', 'var(--ink)').style('stroke-width', 2.4).style('stroke-dasharray', '5 3');
-      }
+      if (pre && !state.ly) drawSeam(state.county, 2.4);
     }
     const inMain = shapes.filter((s) => !s.inset), inIns = shapes.filter((s) => s.inset);
     const bind = (sel) => sel.attr('d', (s) => s.d).attr('vector-effect', 'non-scaling-stroke').style('cursor', 'pointer')
@@ -624,7 +739,11 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
     return villRec(CF[s.c || state.county], s.id, slot);
   }
   function cmpVal(s, slot) {
-    if (s.kind === 'unit') return metricOf(natMerged(slot, curOf(s.id)));
+    if (s.kind === 'unit') {
+      if (!natRec(state.slot, s.id)) return null;
+      if (slotPre(state.slot) && slotPre(state.base)) return metricOf(natRec(slot, s.id));
+      return metricOf(natMerged(slot, curOf(s.id)));
+    }
     if (s.kind === 'vill' && villageGroup(CF[s.c || state.county], s.id, slot)) return null;
     return metricOf(recOf(s, slot));
   }
@@ -649,20 +768,37 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
   function caption() {
     const tn = state.county && state.mode === 'vill' && state.town ? (townFeatures(state.county).find((f) => f.properties.k === state.town) || { properties: { t: '' } }).properties.t : '';
     const lyn = state.county && state.mode === 'vill' && state.lyFocus ? (lyFeatures().find((f) => f.properties.id === state.lyFocus) || { properties: { n: '' } }).properties.n.replace(CODE2NAME[state.county], '') : '';
-    const where = state.county ? CODE2NAME[state.county] + (tn ? ' ' + tn : '') + (lyn ? ' ' + lyn : '') : '全台' + (lyUnits() ? '（立委選區）' : state.nlv === 'town' ? '（鄉鎮市區）' : state.nlv === 'vill' ? '（村里）' : '');
+    const where = state.county ? regionName(CF[state.county], state.town) + (tn ? ' ' + tn : '') + (lyn ? ' ' + lyn : '') : '全台' + (lyUnits() ? '（立委選區）' : state.nlv === 'town' ? '（鄉鎮市區）' : state.nlv === 'vill' ? '（村里）' : '');
     let t = where + '　' + slotLabel(state.slot, true);
-    if (state.county) { const e = elOf(CF[state.county], state.slot); if (e) t += '　' + [...new Set(Object.values(e.u).map((cs) => cs.filter((c, i) => i < 3).map((c) => c[0].replace(/（.*/, '')).join(' vs ')))].join('／'); else t += '　（此屆無選舉）'; }
+    if (state.county && !SL[state.slot].event) {
+      const cf = CF[state.county], e = elOf(cf, state.slot);
+      if (e) {
+        const lists = state.town ? [candsOf(e, cf.name, state.town, state.slot)] : Object.values(e.u);
+        const names = lists.filter(Boolean).map((cs) => cs.slice(0, 3).map((c) => c[0].replace(/（.*/, '')).join(' vs '));
+        t += '　' + [...new Set(names)].join('／');
+      } else t += '　（此屆無選舉）';
+    }
     if (indicators[state.shade]) t += '　' + indicators[state.shade].name;
     if (state.base) t += '　箭頭：相對' + slotLabel(state.base, true);
     document.getElementById('mapcap').textContent = t;
+    const sl = SL[state.slot];
+    const note = document.getElementById('caseNote');
+    note.replaceChildren();
+    note.hidden = !sl.event;
+    if (sl.event) {
+      const heading = document.createElement('strong');
+      heading.textContent = slotLabel(state.slot) + (sl.verdict ? ' · ' + sl.verdict : '');
+      note.append(heading, document.createTextNode(sl.question || ''));
+    }
   }
   function hint() {
     const h = document.getElementById('maphint');
     if (lyUnits()) h.textContent = '點選區看區內村里';
     else if (natFine()) h.textContent = '滾輪或＋放大；點' + unitWord() + '看歷屆結果';
     else if (!state.county) h.textContent = '點縣市進去看鄉鎮市區';
-    else if (state.mode === 'town') h.textContent = '點鄉鎮市區看村里';
+    else if (state.mode === 'town') h.textContent = hasVill() ? '點鄉鎮市區看村里' : '本次資料到鄉鎮市區';
     else h.textContent = '點村里看歷屆結果';
+    if (SL[state.slot].event) h.textContent = h.textContent.replace('歷屆結果','投票明細');
     if (lvOf() === 'vill') {
       const codes = state.county ? [state.county] : CODES();
       const versions = [...new Set(codes.map(verOf).filter(Boolean))].sort();
@@ -673,7 +809,7 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
   function legend() {
     const el = document.getElementById('legend'); el.replaceChildren();
     const metric = indicators[state.shade];
-    document.getElementById('legendTitle').textContent = '圖例：' + (metric?.name || '勝者得票率') + '（%）';
+    document.getElementById('legendTitle').textContent = '圖例：' + (metric?.name || (isBallot(state.slot) ? '較多票一方的得票率' : '勝者得票率')) + '（%）';
     if (metric) {
       const scale = document.createElement('div');
       scale.className = 'rateScale';
@@ -690,7 +826,7 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
       return;
     }
     const seen = new Set(); shapes.forEach((s) => { const r = recOf(s, state.slot); if (r) seen.add(r.win.party); });
-    const order = ['k', 'd', 'w', 'p', 'n', 'o'].filter((p) => seen.has(p));
+    const order = ['yes','no','k', 'd', 'w', 'p', 'n', 't', 'o', 'tie'].filter((p) => seen.has(p));
     order.forEach((p) => {
       const r = document.createElement('div'); r.className = 'lrow';
       const n = document.createElement('span'); n.className = 'nm'; n.textContent = RAMP[p].name; n.title = RAMP[p].name; r.appendChild(n);
@@ -705,13 +841,14 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
     if (!state.base) return [];
     const out = []; const seen = new Set();
     shapes.forEach((s) => {
-      const key = s.kind === 'unit' ? curOf(s.id) : (s.c || '') + '|' + s.id;
+      const merged = s.kind === 'unit' && !(slotPre(state.slot) && slotPre(state.base));
+      const key = merged ? curOf(s.id) : (s.c || '') + '|' + s.id;
       if (seen.has(key)) return;
       const a = cmpVal(s, state.base), b = cmpVal(s, state.slot);
       if (a == null || b == null) return;
       seen.add(key);
-      let px = s.px, name = s.kind === 'unit' ? curOf(s.id) : (s.c && !state.county ? CODE2NAME[s.c] : '') + s.name;
-      if (s.kind === 'unit' && curOf(s.id) !== s.id) { const sib = shapes.filter((x) => curOf(x.id) === curOf(s.id)); px = [d3.mean(sib, (x) => x.px[0]), d3.mean(sib, (x) => x.px[1])]; }
+      let px = s.px, name = merged ? curOf(s.id) : (s.c && !state.county ? CODE2NAME[s.c] : '') + s.name;
+      if (merged && curOf(s.id) !== s.id) { const sib = shapes.filter((x) => curOf(x.id) === curOf(s.id)); px = [d3.mean(sib, (x) => x.px[0]), d3.mean(sib, (x) => x.px[1])]; }
       out.push({ s, px, name, d: b - a });
     });
     return out;
@@ -751,13 +888,16 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
       if (s.kind === 'town') lines.push(['選舉人數占人口比 ' + rateText(profile, 'eligible')]);
     }
     if (s.kind === 'vill' && isLeg(state.slot)) { const d = villDistrict(CF[s.c || state.county], s.id, state.slot); const f = d && lyFeatures().find((x) => x.properties.id === d); if (f) lines.push([f.properties.n]); }
-    if (r) { r.vs.slice().sort((a, b) => b.v - a.v).forEach((c) => lines.push([c.name + ' ' + fmtInt(c.v) + '（' + pct(c.s) + '）'])); lines.push([r.win.name + ' 領先 ' + p2(r.lead) + ' 百分點']); }
+    if (r) {
+      r.vs.slice().sort((a, b) => b.v - a.v).forEach((c) => lines.push([c.name + ' ' + fmtInt(c.v) + '（' + pct(c.s) + '）']));
+      lines.push([r.win.party === 'tie' ? '最高票同票' : r.win.name + ' 領先 ' + p2(r.lead) + ' 百分點']);
+    }
     else lines.push(['這一屆沒有資料']);
     if (state.base) { const a = cmpVal(s, state.base), b = cmpVal(s, state.slot); lines.push([a != null && b != null ? '相對' + slotLabel(state.base, true) + '：' + metricName() + ' ' + pts(b - a) + ' 百分點' + (s.kind === 'unit' && slotPre(state.base) !== slotPre(state.slot) && NAT.old[curOf(s.id)] ? '（合併後全市計）' : '') : '無法比較' + metricName()]); }
-    if (s.kind === 'ly') { const cv = lyCov(state.slot, s.code); if (r && cv != null && cv < (state.slot === 'L2026' ? 100 : 97)) lines.push([CODE2NAME[s.code] + '約 ' + cv + '% 的有效票可對應到選區']); lines.push(['點一下看選區內的村里']); }
-    if (s.kind === 'unit') lines.push(['點一下進入' + curOf(s.id)]);
-    else if (natFine()) lines.push(['點一下看歷屆結果']);
-    else if (s.kind === 'town') lines.push(['點一下看村里']);
+    if (s.kind === 'ly') { const cv = lyCov(state.slot, s.code); if (r && cv != null && cv < (dataSlot(state.slot) === 'L2026' ? 100 : 97)) lines.push([CODE2NAME[s.code] + '約 ' + cv + '% 的有效票可對應到選區']); lines.push(['點一下看選區內的村里']); }
+    if (s.kind === 'unit' && r) lines.push(['點一下進入' + uk]);
+    else if (natFine()) lines.push([SL[state.slot].event ? '點一下看投票明細' : '點一下看歷屆結果']);
+    else if (s.kind === 'town' && hasVill()) lines.push(['點一下看村里']);
     tip.replaceChildren(...lines.map(([t, b]) => { const d = document.createElement('div'); if (b) { const x = document.createElement('b'); x.textContent = t; d.appendChild(x); } else d.textContent = t; return d; }));
     tip.hidden = false;
     const bb = box.getBoundingClientRect();
@@ -769,8 +909,14 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
   function onClick(s) {
     tip.hidden = true;
     if (s.c && !state.county) { state.sel = { kind: s.kind, id: s.id, c: s.c, name: s.name, ts: s.ts }; detail(); drawSel(); return; }
+    if (s.kind === 'unit' && !natRec(state.slot, s.id)) return;
     if (s.kind === 'unit') { state.county = NAT.code[curOf(s.id)]; state.mode = 'town'; state.town = null; state.sel = { kind: 'town-county', id: state.county }; go(); return; }
     if (s.kind === 'ly') { state.county = s.code; state.mode = 'vill'; state.town = null; state.lyFocus = s.id; state.sel = { kind: 'ly', id: s.id, name: s.name }; go(); return; }
+    if (s.kind === 'town' && !townRec(CF[state.county], s.ts, state.slot)) return;
+    if (s.kind === 'town' && !hasVill()) {
+      state.sel = {kind: 'town', id: s.ts, name: s.name, ts: s.ts};
+      detail(); drawSel(); return;
+    }
     if (s.kind === 'town') { state.mode = 'vill'; state.town = s.ts; state.lyFocus = null; state.sel = { kind: 'town', id: s.ts, name: s.name, ts: s.ts }; go(); return; }
     state.sel = { kind: 'vill', id: s.id, name: s.name, ts: s.ts }; detail(); drawSel();
   }
@@ -779,12 +925,25 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
   function summary() {
     const title = document.getElementById('sumTitle'), wins = document.getElementById('wins'), note = document.getElementById('sumNote');
     wins.replaceChildren();
-    document.getElementById('recountNote').hidden = state.slot !== 'L2026' ||
+    document.getElementById('recountNote').hidden = !['L2026', 'C2026'].includes(state.slot) ||
       (state.county && !['10009', '10015'].includes(state.county));
     const overview = document.getElementById('overview');
     overview.replaceChildren();
     const combined = totals(state.slot, state.county && CF[state.county]);
     if (combined) addProfile(overview, combined);
+    if (SL[state.slot].event) {
+      const sl = SL[state.slot];
+      const units = state.county ? Object.keys(elOf(CF[state.county], state.slot).u) : Object.keys(NAT.res[state.slot]);
+      const rows = units.map((unit) => NAT.res[state.slot][unit]);
+      title.textContent = sl.code ? slotLabel(state.slot) : (state.county ? CODE2NAME[state.county] : '全台') + ' · ' + sl.label;
+      showResults(wins, mk(rows[0].v.map((_, i) => d3.sum(rows, (row) => row.v[i])), rows[0].c));
+      note.textContent = isBallot(state.slot) ? '色階依各地同意與不同意票占有效票的比例。通過與否以全案結果為準。' : '地圖顯示本次補選範圍。';
+      if (['R2008-3', 'R2008-4'].includes(sl.id) && (!state.county || state.county === '10020')) {
+        const gap = sl.id === 'R2008-3' ? 34 : 32;
+        note.textContent += ' 嘉義市村里有效票加總比區小計少 ' + gap + ' 票，各層採原表小計。';
+      }
+      arrows(); return;
+    }
     const tot = {}, won = {}, chipOf = {}; let valid = 0, n = 0; const seen = new Set();
     const e0 = state.county && elOf(CF[state.county], state.slot);
     const byName = isNat(state.slot) || (e0 && Object.keys(e0.u).length === 1);
@@ -809,9 +968,9 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
       const b = document.createElement('b'); b.textContent = (won[k] || 0) + ' ' + (hasVillageGroups ? '單位' : lyUnits() ? '區' : { county: '縣市', town: '區', vill: '里' }[lvOf()]); row.append(l, b); wins.appendChild(row);
     });
     if (lyUnits()) {
-      const coverageThreshold = state.slot === 'L2026' ? 100 : 97;
-      const low = Object.entries(LYD().cov[state.slot] || {}).filter(([c, v]) => v > 0 && v < coverageThreshold && (!state.county || c === state.county)).map(([c, v]) => CODE2NAME[c] + ' ' + v + '%');
-      note.textContent = (eraOf(state.slot) === 'A' ? '選區為2008到2016年的73區。' : '選區為2020年起的現行73區。') + (isLeg(state.slot) ? '立委選舉為各選區的實際結果。' : nccuSlot(state.slot) ? '依縣市、鄉鎮或可對應的村里得票加總至立委選區。' : '選區得票由村里加總。') + (low.length ? '部分縣市只有部分選票可對應選區：' + low.join('、') + '。' : '') + (state.slot === 'L2001' ? '只有台北、高雄兩市的選區有數字。' : '');
+      const coverageThreshold = dataSlot(state.slot) === 'L2026' ? 100 : 97;
+      const low = Object.entries(LYD().cov[dataSlot(state.slot)] || {}).filter(([c, v]) => (!SL[state.slot].shared || NAT.res[state.slot][CODE2NAME[c]]) && v > 0 && v < coverageThreshold && (!state.county || c === state.county)).map(([c, v]) => CODE2NAME[c] + ' ' + v + '%');
+      note.textContent = (eraOf(state.slot) === 'A' ? '選區為2008到2016年的73區。' : '選區為2020年起的現行73區。') + (isLeg(state.slot) ? '立委選舉為各選區的實際結果。' : nccuSlot(state.slot) ? '依縣市、鄉鎮或可對應的村里得票加總至立委選區。' : '選區得票由村里加總。') + (low.length ? '部分縣市只有部分選票可對應選區：' + low.join('、') + '。' : '');
       arrows(); return;
     }
     if (natFine()) {
@@ -854,20 +1013,52 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
     list('topL', L.sort((p, q) => Math.abs(q.d) - Math.abs(p.d)).slice(0, 5));
     list('topR', R.sort((p, q) => Math.abs(q.d) - Math.abs(p.d)).slice(0, 5));
   }
+  function showResults(container, result) {
+    if (!result) { container.textContent = '本區缺少資料'; return; }
+    for (const item of result.vs.slice().sort((a, b) => b.v - a.v)) {
+      const row = document.createElement('div');
+      const left = document.createElement('span');
+      const chip = document.createElement('i');
+      chip.className = 'chip'; chip.style.background = RAMP[item.party].c[4];
+      left.append(chip, document.createTextNode(item.name));
+      const right = document.createElement('b');
+      right.textContent = fmtInt(item.v) + ' 票 · ' + pct(item.s);
+      row.append(left, right);
+      container.appendChild(row);
+    }
+  }
   function detail() {
     const el = document.getElementById('det'), h = document.getElementById('detH');
     const sel = state.sel; el.replaceChildren();
     let title = '', sub = '', rowsOf;
     const cc = state.county || (sel && sel.c);
+    if (!cc && SL[state.slot].event) {
+      h.textContent = '投票明細';
+      el.textContent = '點選地圖查看各地票數。';
+      return;
+    }
     if (!cc) {
       h.textContent = '明細';
       const p = document.createElement('p'); p.className = 'hint'; p.textContent = natFine() ? '點地圖上的' + unitWord() + '，看歷屆結果。' : '點地圖上的縣市進去看鄉鎮市區與村里。'; el.appendChild(p); return;
     }
     const cf = CF[cc];
-    if (!sel || sel.kind === 'town-county') { title = cf.name; sub = '全縣市歷屆結果'; rowsOf = (s) => natRecFor(cf, s); }
+    if (SL[state.slot].event) {
+      h.textContent = '投票明細';
+      if (!sel || sel.kind === 'town-county') {
+        el.textContent = '點選地圖查看各地票數。'; return;
+      }
+      const label = document.createElement('div'); label.className = 'nm';
+      label.textContent = cf.name + sel.name;
+      const result = document.createElement('div'); result.className = 'wins';
+      showResults(result, recOf(sel, state.slot));
+      el.append(label, result);
+      addProfile(el, profileOf(sel, state.slot), sel.kind === 'town');
+      return;
+    }
+    if (!sel || sel.kind === 'town-county') { title = regionName(cf); sub = '全縣市歷屆結果'; rowsOf = (s) => natRecFor(cf, s); }
     else if (sel.kind === 'ly') { title = sel.name; sub = '選區歷屆結果（' + (eraOf(state.slot) === 'A' ? '2008–2016年選區範圍' : '2020年起的現行選區範圍') + '；立委為實際結果，其他選舉由村里加總）'; rowsOf = (s) => lyRec(s, sel.id); }
-    else if (sel.kind === 'town') { title = cf.name + sel.name; sub = '鄉鎮市區歷屆結果'; rowsOf = (s) => townRec(cf, sel.ts, s); }
-    else { title = cf.name + sel.name; sub = '村里歷屆結果（依名稱對照，里界可能有調整）'; rowsOf = (s) => villRec(cf, sel.id, s); }
+    else if (sel.kind === 'town') { title = regionName(cf, sel.ts) + sel.name; sub = '鄉鎮市區歷屆結果'; rowsOf = (s) => townRec(cf, sel.ts, s); }
+    else { title = regionName(cf, sel.ts) + sel.name; sub = '村里歷屆結果（依名稱對照，里界可能有調整）'; rowsOf = (s) => villRec(cf, sel.id, s); }
     h.textContent = '明細';
     const nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = title;
     const sb = document.createElement('div'); sb.className = 'hint'; sb.textContent = sub;
@@ -876,11 +1067,12 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
     cf.el.forEach((e) => {
       const r = rowsOf(e.s); const tr = document.createElement('tr');
       const c = (t, color) => { const td = document.createElement('td'); td.textContent = t; if (color) td.style.color = color; tr.appendChild(td); return td; };
-      c(e.y + ' ' + (e.k === '立委' ? '區域' : e.k));
+      const kind = e.k === '首長' ? (['63000','64000','65000','66000','67000','68000'].includes(cc) ? '直轄市長' : '縣市長') : e.k;
+      c(e.y + ' ' + (kind === '立委' ? '區域' : kind));
       if (r) { const td = c(''); const chip = document.createElement('i'); chip.className = 'chip'; chip.style.background = RAMP[r.win.party].c[4]; td.append(chip, document.createTextNode(r.win.name.replace(/（.*/, ''))); td.style.textAlign = 'left'; c(p2(r.lead)); c(r.ks == null ? '—' : p2(r.ks), 'var(--arrow-kmt)'); c(r.ds == null ? '—' : p2(r.ds), 'var(--arrow-dpp)'); }
       else { c('無資料'); c(''); c(''); c(''); }
-      if (e.s === state.slot) tr.style.fontWeight = '700';
-      tr.style.cursor = 'pointer'; tr.addEventListener('click', () => { state.slot = e.s; syncControls(); go(); });
+      if (e.s === dataSlot(state.slot)) tr.style.fontWeight = '700';
+      tr.style.cursor = 'pointer'; tr.addEventListener('click', () => selectSlot(e.s));
       tb.appendChild(tr);
     });
     const nt = document.createElement('div'); nt.className = 'hint'; nt.textContent = '藍、綠欄為國民黨、民進黨候選人得票率（%）。點一列可切換到那一屆。';
@@ -897,9 +1089,15 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
       if (sel.kind === 'vill') addStations(el, cf, sel.id);
     }
     el.append(tb, nt);
-    if (nccuSlot(state.slot) && state.county && state.mode === 'vill' && state.town) {
-      const mapped = new Set(shapes.filter((s) => s.ts === state.town).map((s) => s.id));
-      const missing = Object.keys(cf.v).filter((key) => key.startsWith(state.town + '|') && !mapped.has(key) && cf.v[key][state.slot]);
+    if (state.slot === 'C1993' && cc === '09020' && ['金寧','金沙'].includes(sel?.ts)) {
+      const missing = document.createElement('p');
+      missing.className = 'hint';
+      missing.textContent = '政大資料庫收錄此鄉鎮的合計票數，村里明細缺漏。';
+      el.appendChild(missing);
+    }
+    if (state.county && state.mode === 'vill' && state.town) {
+      const mapped = new Set(shapes.filter((s) => s.ts === state.town).map((s) => villageGroup(cf, s.id, state.slot)?.[0] || s.id));
+      const missing = Object.keys(cf.v).filter((key) => key.startsWith(state.town + '|') && !mapped.has(key) && cf.v[key][dataSlot(state.slot)]);
       if (missing.length) {
         const list = document.createElement('details');
         const heading = document.createElement('summary');
@@ -931,8 +1129,8 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
     const sep = () => { const s = document.createElement('span'); s.className = 'sep'; s.textContent = '›'; return s; };
     const cur = (t) => { const s = document.createElement('span'); s.className = 'cur'; s.textContent = t; return s; };
     if (!state.county) { el.append(cur('全台')); return; }
-    el.append(btn('全台', () => { state.county = null; state.town = null; state.lyFocus = null; state.sel = null; state.mode = 'town'; go(); }), sep());
-    const cn = CODE2NAME[state.county];
+    el.append(btn('全台', () => { if (SL[state.slot].code) state.slot = 'L2026'; state.county = null; state.town = null; state.lyFocus = null; state.sel = null; state.mode = 'town'; go(); }), sep());
+    const cn = regionName(CF[state.county], state.town);
     if (state.mode === 'vill' && state.lyFocus) {
       el.append(btn(cn, () => { state.mode = 'town'; state.lyFocus = null; state.sel = { kind: 'town-county', id: state.county }; go(); }), sep());
       el.append(cur(((lyFeatures().find((f) => f.properties.id === state.lyFocus) || { properties: { n: '' } }).properties.n.replace(cn, '')) + '（村里）'));
@@ -950,10 +1148,18 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
     if (state.shade === 'eligible' && (lvOf() !== 'town' || lyUnits())) state.shade = 'winner';
     shade.value = state.shade;
     vintage.value = state.vintage;
-    document.getElementById('vintageGroup').hidden = lvOf() !== 'vill';
-    document.querySelectorAll('#segP button, #segL button, #segY button, #segQ button').forEach((b) => { b.setAttribute('aria-pressed', String(b.dataset.id === state.slot)); b.disabled = !available(b.dataset.id); });
-    const yearOf = (s) => parseInt(s.slice(1));
-    const earlier = NAT.slots.filter((s) => yearOf(s.id) < yearOf(state.slot) && available(s.id)).sort((a, b) => yearOf(b.id) - yearOf(a.id));
+    const sl = SL[state.slot];
+    document.getElementById('vintageGroup').hidden = lvOf() !== 'vill' || !!sl.code;
+    document.querySelector('#segNat [data-n=vill]').disabled = !hasVill();
+    document.getElementById('lyChk').disabled = sl.event || state.slot === 'C2001';
+    document.getElementById('baseSel').parentElement.hidden = !!sl.event;
+    shade.options[0].textContent = isBallot(state.slot) ? '同意／不同意得票率' : '勝者得票率';
+    for (const select of document.querySelectorAll('.events select')) {
+      select.value = sl.event && select.dataset.kind === sl.k ? state.slot : '';
+      select.classList.toggle('chosen', !!select.value);
+    }
+    document.querySelectorAll('.seg button[data-id]').forEach((b) => { b.setAttribute('aria-pressed', String(b.dataset.id === state.slot)); b.disabled = !available(b.dataset.id); });
+    const earlier = NAT.slots.filter((s) => !sl.event && !s.event && byYear(s.id) < byYear(state.slot) && available(s.id)).sort((a, b) => byYear(b.id) - byYear(a.id));
     if (state.base && !earlier.some((s) => s.id === state.base)) state.base = '';
     baseSel.replaceChildren(new Option('不顯示', ''), ...earlier.map((s) => new Option('相對 ' + slotLabel(s.id, true), s.id)));
     baseSel.value = state.base; metricSel.value = state.metric; metricSel.disabled = !state.base;
@@ -965,28 +1171,84 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
     document.querySelector('#segLayer button[data-m=town]').textContent = state.ly ? '立委選區' : '鄉鎮市區';
     document.querySelectorAll('#segLayer button').forEach((b) => { b.setAttribute('aria-pressed', String(b.dataset.m === state.mode)); });
     const e = state.county && CF[state.county] && elOf(CF[state.county], state.slot);
-    const vb = document.querySelector('#segLayer button[data-m=vill]'); if (vb) { vb.disabled = !!(e && !e.g); vb.title = vb.disabled ? '這一屆中選會只有鄉鎮層級資料' : ''; }
+    const vb = document.querySelector('#segLayer button[data-m=vill]'); if (vb) { vb.disabled = !!(e && !e.g); vb.title = vb.disabled ? '本次資料到鄉鎮市區層級' : ''; }
     try { const h = new URLSearchParams(); h.set('s', state.slot); if (state.base) h.set('b', state.base); if (state.metric !== 'margin') h.set('m', state.metric); if (state.ly) h.set('ly', state.lyFocus || '1'); if (state.carto) h.set('p', '1');
     if (state.shade !== 'winner') h.set('shade', state.shade);
     if (state.vintage) h.set('geo', state.vintage);
     if (state.county) h.set('c', state.county); else if (state.nlv !== 'county') h.set('n', state.nlv); if (state.mode === 'vill') h.set('v', state.town || '1'); history.replaceState(null, '', '#' + h.toString()); } catch (err) {}
   }
-  function makeButtons() {
-    [['segP', '總統'], ['segL', '首長'], ['segY', '立委'], ['segQ', '不分區']].forEach(([id, k]) => {
-      const seg = document.getElementById(id); seg.replaceChildren();
-      NAT.slots.filter((s) => s.k === k).forEach((s) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.id = s.id; b.textContent = s.label; seg.appendChild(b); });
-      seg.addEventListener('click', (ev) => {
-        const b = ev.target.closest('button'); if (!b || b.disabled) return;
-        const wasPre = slotPre(state.slot), wasEra = eraOf(state.slot); state.slot = b.dataset.id;
-        if (isLeg(state.slot) && !state.lyAuto) { state.ly = true; state.lyAuto = true; }
-        if (eraOf(state.slot) !== wasEra) { state.lyFocus = null; if (state.sel && state.sel.kind === 'ly') state.sel = state.county ? { kind: 'town-county', id: state.county } : null; }
-        syncControls(); const e = state.county && elOf(CF[state.county], state.slot); if (state.mode === 'vill' && e && !e.g) state.mode = 'town';
-        if (natFine() && state.nlv === 'vill' && CODES().every((c) => CF[c]) && !hasVill()) state.nlv = 'town';
-        if ((!state.county && wasPre !== slotPre(state.slot)) || (state.county && state.mode === 'vill') || (state.ly && eraOf(state.slot) !== wasEra) || state.ly || (natFine() && state.nlv === 'vill')) go(); else { syncControls(); render(); }
-      });
-    });
+  function selectSlot(next) {
+    const old = SL[state.slot];
+    const sl = SL[next];
+    const wasEra = eraOf(state.slot);
+    state.slot = next;
+    tip.hidden = true;
+    if (old.code || sl.code) {
+      state.county = sl.code || null;
+      state.town = state.sel = state.lyFocus = null;
+      state.mode = 'town';
+      state.nlv = 'county';
+      state.vintage = '';
+    }
+    if (isLeg(next) && !state.lyAuto) { state.ly = true; state.lyAuto = true; }
+    if (wasEra !== eraOf(next) || sl.event || next === 'C2001') {
+      state.lyFocus = null;
+      if (state.sel?.kind === 'ly') state.sel = null;
+    }
+    go();
   }
-  async function go() { if (state.county) await loadCounty(state.county); syncControls(); await draw(); syncControls(); }
+  function makeButtons() {
+    for (const [id, kind] of [['segP','總統'],['segM','直轄市長'],['segC','縣市長'],['segL','首長'],['segY','立委'],['segQ','不分區']]) {
+      const seg = document.getElementById(id);
+      for (const sl of NAT.slots.filter((s) => s.k === kind)) {
+        const button = document.createElement('button');
+        button.type = 'button'; button.dataset.id = sl.id; button.textContent = sl.label;
+        button.addEventListener('click', () => selectSlot(sl.id));
+        seg.appendChild(button);
+      }
+    }
+    for (const [id, kind] of [['refSel','公投'],['recallSel','罷免'],['bySel','補選']]) {
+      const select = document.getElementById(id);
+      select.dataset.kind = kind;
+      select.add(new Option('選擇' + kind + '案', ''));
+      select.options[0].disabled = true;
+      const events = NAT.slots.filter((s) => s.k === kind).sort((a,b) =>
+        b.year - a.year || a.id.localeCompare(b.id, 'zh-TW', {numeric:true}));
+      for (const sl of events) select.add(new Option(slotLabel(sl.id), sl.id));
+      select.addEventListener('change', () => selectSlot(select.value));
+    }
+  }
+  async function go() {
+    loadingEl.hidden = false;
+    const requested = ++drawVersion;
+    const sl = SL[state.slot];
+    if (sl.code) {
+      state.county = sl.code;
+      state.vintage = '';
+      if (state.town && !sl.towns.includes(state.town)) state.town = null;
+    }
+    if (!hasVill()) {
+      if (state.mode === 'vill') state.mode = 'town';
+      if (state.nlv === 'vill') state.nlv = 'town';
+      state.town = null;
+      if (state.sel?.kind === 'vill') state.sel = null;
+    }
+    if (sl.event || state.slot === 'C2001') { state.ly = false; state.lyFocus = null; }
+    if (state.county && !CF[state.county]) {
+      try {
+        await loadCounty(state.county);
+      } catch (err) {
+        if (requested === drawVersion) await draw();
+        return;
+      }
+    }
+    if (requested !== drawVersion) return;
+    if (state.county && !available(state.slot)) {
+      state.county = state.town = state.sel = state.lyFocus = null;
+      state.mode = 'town';
+    }
+    syncControls(); await draw(); syncControls();
+  }
   function showTownMetric() {
     state.ly = false;
     state.lyFocus = null;
@@ -1032,30 +1294,51 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
     const el = document.getElementById('noteBox'); el.replaceChildren();
     [
       '投票率為投票數除以選舉人數，廢票率為無效票數除以投票數。鄉鎮市區另列選舉人數占人口比。缺少分母或計數互相矛盾時顯示「—」。全台與縣市概況按人數及票數加總後計算。',
-      '村里層可切換2008至2021年的歷史村里界。跨年套圖按鄉鎮和村里名稱對照，沒有對應資料的區域以灰色標示。2026年連江縣的合併開票村顯示各組合計，每組計為一個統計單位。點選2026年村里可查看有資料的投開票所及鄰別。',
+      '1993年政大收錄23縣市、346個鄉鎮市區的結果。金門縣金沙鎮與金寧鄉僅有鄉鎮合計，另有部分舊村里缺少對應界線，可在鄉鎮明細展開查看。1994至2006年台北與高雄市長依當屆圖資呈現。',
+      '公投收錄第1至20案，第1、2案顯示至鄉鎮市區。罷免與補選使用當次投票範圍，僅部分村里投票的選區依參與村里合併繪製。',
+      '村里層可切換2008至2021年的歷史村里界。跨年套圖按鄉鎮和村里名稱對照，沒有對應資料的區域以灰色標示。連江縣2022、2024及2026年的合併開票村顯示各組合計，每組計為一個統計單位。點選2026年村里可查看有資料的投開票所及鄰別。',
       '人口變形：勾選後每個村里的面積按2024年選舉人數重新分配（Gastner–Newman 擴散法），台北、新北等人多的地方放大，中央山脈幾乎縮成一條線，所以一眼看到的顏色比例就接近票數比例。縣市面積和人口比例的誤差大多在1%以內，澎湖做了單獨縮放；金門、連江維持原樣放在小框。變形時不顯示底圖。',
-      '顏色：國民黨藍、民進黨綠、新黨黃、親民黨與2000年宋楚瑜橘、民眾黨與柯文哲（2014、2018、2024）、黃珊珊（2022）白，其他政黨與無黨籍紫；2026年新竹市高虹安、嘉義市張啓楷、嘉義縣吳品叡按國民黨計。底色由得票最多的候選人決定，深淺是他的得票率（以有效票為分母），從50%以下最淺到85%以上最深，每5個百分點一級。1997年縣市長列出所有候選人；其他屆次得票不到2%的候選人通常只計入有效票。',
-      '縣市合併前（2010年以前）台中、台南、高雄的縣與市分開畫，各自是不同的選舉；台北縣即今新北市，桃園縣即今桃園市。比較變化時，全台這一層把縣與市合起來，用合併後的全市計算。縣市長選舉的屆次把同一輪的選舉放在一起：1997縣市長與1998北高市長、2001與2002、2005與2006、2009縣市長與2010五都市長。2022年嘉義市長因候選人過世延到12月18日重行選舉，也放在2022。',
-      '1997年縣市長及2004年總統選舉的村里得票與投票概況取自國立政治大學選舉研究中心。2001年縣市長的資料到鄉鎮市區層級。2026年人口採用內政部戶政司11月底戶籍人口。',
+      '顏色：國民黨藍、民進黨綠、新黨黃、親民黨與2000年宋楚瑜橘、民眾黨與柯文哲（2014、2018、2024）、黃珊珊（2022）白，其他政黨與無黨籍紫；2026年新竹市高虹安、嘉義市張啓楷、嘉義縣吳品叡按國民黨計。底色由得票最多的候選人決定，深淺是他的得票率（以有效票為分母），從50%以下最淺到85%以上最深，每5個百分點一級。1993及1997年縣市長列出所有候選人；其他屆次得票不到2%的候選人通常只計入有效票。',
+      '縣市合併前（2010年以前）台中、台南、高雄的縣與市分開畫，各自是不同的選舉；台北縣即今新北市，桃園縣即今桃園市。跨縣市合併時才合計縣市票數，合併前兩屆直接按舊縣市比較。直轄市長與縣市長依投票年分列，2014年起可用「首長合看」查看同年全台結果。2022年嘉義市長因候選人過世延到12月18日重行選舉，也放在2022。',
+      '1993、1997年縣市長及2004年總統選舉的村里得票與投票概況取自國立政治大學選舉研究中心。2001年縣市長的資料到鄉鎮市區層級。2026年人口採用內政部戶政司11月底戶籍人口。',
       '2026年全台預設採國土測繪中心2026年11月26日版村里界。2022年與2024年三重、永和採2021年含河道的里界。',
-      '村里界：地圖標示目前圖資版本。早期用五都合併前的檔案；金門與連江採較早可取得的檔案。2008至2020年各屆採用《中華民國選舉和公民投票》的村里界，2021年參照圖取自第17案公投。1997、2004年可在鄉鎮明細查閱未對到圖資的村里票數；台南市舊中區與西區的鄉鎮層級數字合計於現今中西區。跨年依村里名稱對照，同名村里的範圍仍可能變動。',
+      '村里界：地圖標示目前圖資版本。早期用五都合併前的檔案；金門與連江採較早可取得的檔案。2008至2020年各屆採用《中華民國選舉和公民投票》的村里界，2021年參照圖取自第17案公投。未能對到圖資的舊村里票數可在鄉鎮明細查閱；台南市舊中區與西區的鄉鎮層級數字合計於現今中西區。跨年依村里名稱對照，同名村里的範圍仍可能變動。',
       '立委選舉：2008年起的區域立委選舉（單一選區）。2008、2012、2016年用當時的73個選區，2020年選區重劃後（新竹縣、台南市各多一區，高雄市、屏東縣各少一區）用新的73區；2008年台中、台南、高雄縣市尚未合併，選區編號依2012年的編號對照。每個選區是一場獨立的選舉，村里與選區按勝選候選人的政黨上色；縣市與鄉鎮層級則把各選區的候選人按政黨加總。時代力量用土黃色；2020年花蓮傅崐萁、2024年苗栗第1選區陳超明按國民黨計。只計區域立委，不含原住民立委與不分區政黨票。',
       '不分區：2008年起立委選舉的政黨票（不分區立委），全國同一份政黨名單，跟總統選舉一樣可以從全台一路看到村里，按得票最多的政黨上色；民眾黨白、時代力量土黃、親民黨橘、新黨黃，台聯、台灣基進、綠黨等其他政黨紫。得票不到2%的政黨只計入有效票。',
-      '立委選區：勾選後，全台與縣市兩層按73個區域立委選區上色，村里層畫出選區界線。1997年縣市長與2004年總統得票以可對應的歷史行政區加總，其餘歷史場次沿用村里加總。未能對應選區的票仍計入各自的縣市與鄉鎮小計。',
-      '資料來源：得票與投票概況優先採用《中華民國選舉和公民投票》各屆圖層屬性，缺漏由政大選舉研究中心及中選會資料補充。2026年投開票所鄰別採用中選會公開資料的整理檔；鄉鎮與縣市界為 taiwan-atlas。底圖為 © OpenStreetMap 貢獻者，淺色地圖由 Esri 提供（Esri, HERE, Garmin, OpenStreetMap）。'
+      '立委選區：勾選後，全台與縣市兩層按73個區域立委選區上色，村里層畫出選區界線。1993、1997年縣市長與2004年總統得票以可對應的歷史行政區加總，其餘歷史場次沿用村里加總。未能對應選區的票仍計入各自的縣市與鄉鎮小計。',
+      '資料來源：得票與投票概況優先採用《中華民國選舉和公民投票》各屆圖層屬性，缺漏由政大選舉研究中心及中選會資料補充。2026年投開票所鄰別採用中選會公開資料的整理檔；鄉鎮與縣市界按同版村里輪廓合併，局部投票以當次投票區為準。底圖為 © OpenStreetMap 貢獻者，淺色地圖由 Esri 提供（Esri, HERE, Garmin, OpenStreetMap）。'
     ].forEach((t) => { const p = document.createElement('p'); p.textContent = t; el.appendChild(p); });
   }
 
   // ---------- boot ----------
   Promise.all([jget('d/nat.json'), jget('g/tw.json'), jget('d/ly.json'), jget('g/ly.json'), jget('d/lyA.json'), jget('g/lyA.json')]).then(async ([nat, tw, ly, lyt, lya, lyta]) => {
-    NAT = nat; TW = tw; LY = ly; LYT = lyt; LYA = lya; LYTA = lyta; NAT.slots.forEach((s) => { SL[s.id] = s; });
+    NAT = nat;
+    for (const sl of NAT.slots.filter((item) => item.event)) {
+      sl.units = {};
+      for (const [unit, row] of Object.entries(NAT.res[sl.id])) {
+        const code = NAT.code[curOf(unit)];
+        sl.units[code] ||= {s: sl.id, y: sl.year, k: sl.k, g: sl.g, u: {}};
+        sl.units[code].u[unit] = row.c;
+      }
+    }
+    TW = tw; LY = ly; LYT = lyt; LYA = lya; LYTA = lyta; NAT.slots.forEach((s) => { SL[s.id] = s; });
     Object.entries(NAT.code).forEach(([n, c]) => { CODE2NAME[c] = n; });
     try {
       const h = new URLSearchParams(location.hash.slice(1));
       if (Object.hasOwn(indicators, h.get('shade'))) state.shade = h.get('shade');
       if ([...vintage.options].some((option) => option.value === h.get('geo'))) state.vintage = h.get('geo');
-      if (h.get('s') && SL[h.get('s')]) state.slot = h.get('s');
-      if (h.get('b') && SL[h.get('b')]) state.base = h.get('b');
+      const legacy = (id) => {
+        if (SL[id]) return id;
+        const year = {L1994:1994,L1997:1998,L2001:2002,L2005:2006,L2009:2010}[id];
+        if (!year) return '';
+        const code = h.get('c');
+        const metro = year === 1994 || code === '63000' ||
+          (code === '64000' && (!h.get('v') || h.get('v') === '1' || NAT.old['高雄市'].includes(h.get('v')))) ||
+          (year === 2010 && ['65000','66000','67000','64000'].includes(code));
+        return metro ? 'M' + year : 'C' + id.slice(1);
+      };
+      state.slot = legacy(h.get('s')) || state.slot;
+      state.base = legacy(h.get('b'));
       if (['k', 'd'].includes(h.get('m'))) state.metric = h.get('m');
       if (['town', 'vill'].includes(h.get('n'))) state.nlv = h.get('n');
       if (h.get('p') === '1') { state.carto = true; document.getElementById('cartoChk').checked = true; document.getElementById('baseMap').disabled = true; }
