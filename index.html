@@ -122,6 +122,7 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
 .stationSearch input{min-width:0;flex:1}
 .stationMatches{max-height:210px;overflow:auto}
 #mapbox .stationMarkers{pointer-events:all}
+.stationSource{color:var(--arrow-kmt);display:inline-block;font-size:13px;margin:2px 10px 6px 0;text-underline-offset:3px}
 </style>
 
 <div class="wrap">
@@ -477,8 +478,13 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
       const {k,t,v} = f.properties, ns = polls.v[k] || [], ts=k.split('|')[0];
       const add = (geometry,item) => result.push({...item,ts,vk:k,f:geometry,d:path(geometry),px:path.centroid(geometry)});
       const parts = polls.split?.get(k);
-      if (parts && parts.length === ns.length && parts.every(p=>ns.includes(p.properties.n))) {
-        for (const part of parts) add(part,polls.items.get(part.properties.n));
+      if (parts && parts.every(({properties:p})=>(p.ns || [p.n]).every(n=>ns.includes(n)))) {
+        for (const part of parts) {
+          const {n,ns:shared,lin,partial}=part.properties;
+          if (shared) {
+            add(part,{kind:'cluster',id:k+'#'+shared.join('-'),name:t+v+' · '+lin,ns:shared,shared:true});
+          } else add(part,{...polls.items.get(n),partial});
+        }
       } else if (ns.length===1) add(f,polls.items.get(ns[0]));
       else add(f,{kind:'cluster',name:t+v,id:k,ns});
     }
@@ -495,7 +501,7 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
     if (!state.station || !markers || !polls) return;
     const visible=[], occupied=new Set();
     for (const s of shapes) {
-      if (s.kind!=='cluster' || !s.ns.length) continue;
+      if (s.kind!=='cluster' || s.shared || !s.ns.length) continue;
       const [x,y]=transform.apply(s.px);
       if (!(x>=0 && y>=0 && x<W && y<H)) continue;
       const cell=transform.k>5?11:8, cols=Math.min(s.ns.length,5);
@@ -525,6 +531,24 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
     button.onclick=()=>onClick(item);
     return button;
   }
+  function stationSource(el,n,line) {
+    const [type,ref,pg,warning,change]=polls.checks?.[n] || [];
+    const link=(label,url)=>{
+      const a=document.createElement('a');
+      a.textContent=label; a.href=url; a.target='_blank'; a.rel='noopener noreferrer';
+      a.className='stationSource';el.append(a);
+    };
+    if (type==='o') line('依選委會掃描清冊辨識，請參照原件。');
+    if (warning) line(warning);
+    const url=polls.sources?.[ref];
+    if (url) {
+      const title=type==='u'?'查閱原始清冊':url.includes('github.com')?'投開票所整理檔':'查閱當屆清冊';
+      link(title+(pg?' · 第 '+pg+' 頁':''),url+(pg?'#page='+pg:''));
+    }
+    if (change) link('投票地點異動公告',change);
+    const part=shapes.find(s=>s.n===n);
+    if (part?.partial) line(part.partial+' 涉及共用圖形或缺少獨立鄰界。票數為全所合計。');
+  }
   function stationDetail(el,h,sel) {
     h.textContent='投開票所明細';
     const line=(text,cls='hint')=>{const p=document.createElement('p');p.className=cls;p.textContent=text;el.append(p);};
@@ -532,7 +556,8 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
       line(sel.name,'nm');
       if (sel.place) line(sel.place);
       if (polls.keys.get(sel.n)?.some(k=>polls.diff?.includes(k))) line('本村里逐所加總與村里表有差異，以下採逐所開票表。');
-      line(sel.lin || '未取得可核對的鄰別');
+      line(sel.lin || '可查逐所開票結果，所轄鄰號尚未核實。');
+      stationSource(el,sel.n,line);
       if ((polls.keys.get(sel.n)||[]).length>1) line('跨村里合併開票，票數為全所合計。');
       if (dataSlot(state.slot)==='L2026' && state.county==='63000' && sel.n===929) line('已依選委會更正結果列計。');
       addProfile(el,sel.profile,false);
@@ -545,7 +570,8 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
       for (const n of other) el.append(stationButton(n));
     } else if (sel?.kind==='cluster') {
       line(sel.name,'nm');
-      line(sel.ns.length ? '依所號排列，點選查看各所票數。':'此村里沒有可對應的投開票所。');
+      if (sel.shared) line('此範圍涉及多所，無法按鄰界分開。點選下列各所查看完整鄰別與票數。');
+      else line(sel.ns.length ? '尚無可分開繪製的鄰界。點選各所查看鄰別與票數。':'此村里沒有可對應的投開票所。');
       for (const n of sel.ns) el.append(stationButton(n));
     } else line('點選地圖或輸入所號，查看鄰別、得票與投票概況。');
   }
@@ -559,7 +585,7 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
     form.append(q,btn);wins.append(form,results);
     const focus=item=>{
       onClick(item);
-      const shape=shapes.find(s=>s.n===item.n || s.ns?.includes(item.n));
+      const shape=shapes.find(s=>s.n===item.n) || shapes.find(s=>s.ns?.includes(item.n));
       if (!shape) return;
       const b=path.bounds(shape.f), k=Math.min(40,0.65/Math.max((b[1][0]-b[0][0])/W,(b[1][1]-b[0][1])/H));
       svg.call(zoom.transform,d3.zoomIdentity.translate(W/2-k*shape.px[0],H/2-k*shape.px[1]).scale(k));
@@ -575,8 +601,12 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
         const b=stationButton(item.n);b.lastChild.prepend(item.label+' ');b.onclick=()=>focus(item);results.append(b);
       }
     };
-    note.textContent=fmtInt(mapped.size)+' 所可依範圍著色。灰色村里內的方塊依所號排列，代表各所結果，非實際所址。放大或點村里可看各所。';
-    if (state.county==='63000') note.textContent+=' 採臺北市 2026 年鄰界套疊當屆鄰號，歷年範圍供參考。';
+    note.textContent='可在圖上辨識 '+fmtInt(mapped.size)+' 所的投票範圍。';
+    if (shapes.some(s=>s.kind==='cluster'&&!s.shared)) note.textContent+=' 灰底代表未能分界，方塊依所號排列，非實際所址。';
+    if (shapes.some(s=>s.shared)) note.textContent+=' 斜線區涉及多所，點選可查各所鄰別。';
+    const unknown=all.filter(s=>!s.lin);
+    if (unknown.length) note.textContent+=' '+fmtInt(unknown.length)+' 所鄰號待核，仍可查票數。';
+    if (state.county==='63000') note.textContent+=' 當屆鄰號套用臺北市 2026 年鄰界，未匹配部分留白。';
     const missing=all.filter(item=>!polls.keys.has(item.n));
     if (missing.length) note.textContent+=' 跨里專所可直接查所號 '+missing.map(x=>x.n).join('、')+'。';
     if (polls.warning) note.textContent+=' '+polls.warning;
@@ -862,7 +892,7 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
     gFill.style('stroke-width', sw()); gIns.style('stroke-width', 0.6);
     bind(gFill.selectAll('path').data(inMain).join('path'));
     bind(gIns.selectAll('path.u').data(inIns).join('path').attr('class', 'u'));
-    zoom = d3.zoom().scaleExtent([1, state.county ? 40 : { county: 12, town: 40, vill: 160 }[state.nlv]]).translateExtent([[0, 0], [W, H]]).on('zoom', (ev) => { transform = ev.transform; gMap.attr('transform', transform); if (natFine()) gFill.style('stroke-width', sw()); drawTiles(); drawArrows(); drawMarkers(); });
+    zoom = d3.zoom().scaleExtent([1, state.county ? 40 : { county: 12, town: 40, vill: 160 }[state.nlv]]).translateExtent([[0, 0], [W, H]]).on('zoom', (ev) => { transform = ev.transform; gMap.attr('transform', transform); if (natFine()) gFill.style('stroke-width', sw()); drawTiles(); drawArrows(); drawMarkers(); scalePatterns(); });
     svg.call(zoom).on('dblclick.zoom', null);
     if (state.county && state.mode === 'vill' && (state.town || state.lyFocus)) {
       const fs = state.lyFocus ? lyFeatures().filter((f) => f.properties.id === state.lyFocus).map((f) => ({ f })) : shapes.filter((s) => s.ts === state.town);
@@ -925,11 +955,29 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
     if (s.kind === 'vill' && villageGroup(CF[s.c || state.county], s.id, slot)) return null;
     return metricOf(recOf(s, slot));
   }
+  function sharedPatterns() {
+    if (!state.station) return;
+    const defs=svg.selectAll('defs.shared').data([null]).join('defs').attr('class','shared');
+    const patterns=defs.selectAll('pattern').data(shapes.filter(s=>s.shared)).join('pattern')
+      .attr('id',s=>'shared-'+s.ns.join('-')).attr('patternUnits','userSpaceOnUse')
+      .attr('width',s=>s.ns.length*6).attr('height',8);
+    patterns.each(function(s) {
+      d3.select(this).selectAll('rect').data(s.ns).join('rect').attr('x',(_,i)=>i*6)
+        .attr('width',6).attr('height',8).attr('stroke','var(--panel)').attr('stroke-width',0.8)
+        .attr('fill',n=>stationColor(polls.items.get(n)));
+    });
+    scalePatterns();
+  }
+  function scalePatterns() {
+    if (state.station) svg.selectAll('defs.shared pattern').attr('patternTransform','rotate(40) scale('+(1/transform.k)+')');
+  }
   function render() {
     CH = null;
     const metric = indicators[state.shade];
     const scale = metric && d3.scaleThreshold(metric.breaks, metric.colors);
+    sharedPatterns();
     const style = (sel) => sel.style('fill', (s) => {
+      if (s.shared && state.fill) return 'url(#shared-'+s.ns.join('-')+')';
       if (!state.fill) return 'var(--panel)';
       if (metric) {
         const value = rate(profileOf(s, state.slot), state.shade);
@@ -972,7 +1020,7 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
   }
   function hint() {
     const h = document.getElementById('maphint');
-    if (state.station) {h.textContent='點選範圍或方塊查票 · 方塊為示意，非所址';return;}
+    if (state.station) {h.textContent=state.county==='63000'?'點選查票與鄰別 · 鄰界採 2026 年版':'點選範圍或方塊查票 · 方塊為示意，非所址';return;}
     if (lyUnits()) h.textContent = '點選區看區內村里';
     else if (natFine()) h.textContent = '滾輪或＋放大；點' + unitWord() + '看歷屆結果';
     else if (!state.county) h.textContent = '點縣市進去看鄉鎮市區';
@@ -992,7 +1040,7 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
     const metric = indicators[state.shade];
     document.getElementById('legendTitle').textContent = '圖例：' + (metric?.name || (isBallot(state.slot) ? '較多票一方的得票率' : '勝者得票率')) + '（%）';
     if (state.station) {
-      const label=document.createElement('p');label.className='hint';label.textContent='整面著色為單一投開票所，方塊顯示未劃界的各所結果。';el.append(label);
+      const label=document.createElement('p');label.className='hint';label.textContent='色面表示投開票所範圍。'+(shapes.some(s=>s.shared)?'斜線為跨所共用圖形。':'')+(shapes.some(s=>s.kind==='cluster'&&!s.shared)?'未劃界處以方塊顯示各所結果。':'');el.append(label);
     }
     if (metric) {
       const scale = document.createElement('div');
@@ -1082,7 +1130,14 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
       lines.push([r.win.party === 'tie' ? '最高票同票' : r.win.name + ' 領先 ' + p2(r.lead) + ' 百分點']);
     }
     else if(s.kind==='station') lines.push(['本所無有效票']);
-    else if(s.kind==='cluster') lines.push([s.ns.length+' 所 · 點選查看所號、鄰別與票數']);
+    else if(s.kind==='cluster') {
+      lines.push([s.shared?'同一圖形涉及多所':'此處未分界 · '+s.ns.length+' 所']);
+      for (const n of s.ns.slice(0,5)) {
+        const item=polls.items.get(n);
+        lines.push(['第 '+n+' 所　'+(item.lin||'鄰號待核')+(item.result?' · '+item.result.win.name+' '+fmtInt(item.result.win.v)+' 票':'')]);
+      }
+      lines.push(['點選查看各所明細']);
+    }
     else lines.push(['這一屆沒有資料']);
     if (state.base) { const a = cmpVal(s, state.base), b = cmpVal(s, state.slot); lines.push([a != null && b != null ? '相對' + slotLabel(state.base, true) + '：' + metricName() + ' ' + pts(b - a) + ' 百分點' + (s.kind === 'unit' && slotPre(state.base) !== slotPre(state.slot) && NAT.old[curOf(s.id)] ? '（合併後全市計）' : '') : '無法比較' + metricName()]); }
     if (s.kind === 'ly') { const cv = lyCov(state.slot, s.code); if (r && cv != null && cv < (dataSlot(state.slot) === 'L2026' ? 100 : 97)) lines.push([CODE2NAME[s.code] + '約 ' + cv + '% 的有效票可對應到選區']); lines.push(['點一下看選區內的村里']); }
@@ -1515,7 +1570,7 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
       '投票率為投票數除以選舉人數，廢票率為無效票數除以投票數。鄉鎮市區另列選舉人數占人口比。缺少分母或計數互相矛盾時顯示「—」。全台與縣市概況按人數及票數加總後計算。',
       '1993年政大收錄23縣市、346個鄉鎮市區的結果。金門縣金沙鎮與金寧鄉僅有鄉鎮合計，另有部分舊村里缺少對應界線，可在鄉鎮明細展開查看。1994至2006年台北與高雄市長依當屆圖資呈現。',
       '公投收錄第1至20案，第1、2案顯示至鄉鎮市區。罷免與補選使用當次投票範圍，僅部分村里投票的選區依參與村里合併繪製。',
-      '村里層可切換2008至2021年的歷史村里界。跨年套圖按鄉鎮和村里名稱對照，沒有對應資料的區域以灰色標示。連江縣2022、2024及2026年的合併開票村顯示各組合計，每組計為一個統計單位。點選2020年起有資料的縣市，可切換投開票所。鄰號以當屆投票所清冊為準。臺北市採2026年鄰界，僅在鄰號相符、無重複且覆蓋至少95%里面積時劃分。單所涵蓋全村里時用村里界。方塊按所號排列，位置不代表投票地點。',
+      '村里層可切換2008至2021年的歷史村里界。跨年套圖按鄉鎮和村里名稱對照，沒有對應資料的區域以灰色標示。連江縣2022、2024及2026年的合併開票村顯示各組合計，每組計為一個統計單位。點選2020年起有資料的縣市，可切換投開票所。鄰號以當屆投票所清冊為準。臺北市採2026年鄰界，按當屆清冊合併可對應的鄰。跨所共用圖形以斜線標示，無法定位的部分不補畫。票數為整所合計。單所涵蓋全村里時用村里界。方塊按所號排列，位置不代表投票地點。',
       '人口變形：勾選後每個村里的面積按2024年選舉人數重新分配（Gastner–Newman 擴散法），台北、新北等人多的地方放大，中央山脈幾乎縮成一條線，所以一眼看到的顏色比例就接近票數比例。縣市面積和人口比例的誤差大多在1%以內，澎湖做了單獨縮放；金門、連江維持原樣放在小框。變形時不顯示底圖。',
       '顏色：國民黨藍、民進黨綠、新黨黃、親民黨與2000年宋楚瑜橘、民眾黨與柯文哲（2014、2018、2024）、黃珊珊（2022）白，其他政黨與無黨籍紫；2026年新竹市高虹安、嘉義市張啓楷、嘉義縣吳品叡按國民黨計。底色由得票最多的候選人決定，深淺是他的得票率（以有效票為分母），從50%以下最淺到85%以上最深，每5個百分點一級。1993及1997年縣市長列出所有候選人；其他屆次得票不到2%的候選人通常只計入有效票。',
       '縣市合併前（2010年以前）台中、台南、高雄的縣與市分開畫，各自是不同的選舉；台北縣即今新北市，桃園縣即今桃園市。跨縣市合併時才合計縣市票數，合併前兩屆直接按舊縣市比較。直轄市長與縣市長依投票年分列，2014年起可用「首長合看」查看同年全台結果。2022年嘉義市長因候選人過世延到12月18日重行選舉，也放在2022。',
@@ -1525,7 +1580,7 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
       '立委選舉：2008年起的區域立委選舉（單一選區）。2008、2012、2016年用當時的73個選區，2020年選區重劃後（新竹縣、台南市各多一區，高雄市、屏東縣各少一區）用新的73區；2008年台中、台南、高雄縣市尚未合併，選區編號依2012年的編號對照。每個選區是一場獨立的選舉，村里與選區按勝選候選人的政黨上色；縣市與鄉鎮層級則把各選區的候選人按政黨加總。時代力量用土黃色；2020年花蓮傅崐萁、2024年苗栗第1選區陳超明按國民黨計。只計區域立委，不含原住民立委與不分區政黨票。',
       '不分區：2008年起立委選舉的政黨票（不分區立委），全國同一份政黨名單，跟總統選舉一樣可以從全台一路看到村里，按得票最多的政黨上色；民眾黨白、時代力量土黃、親民黨橘、新黨黃，台聯、台灣基進、綠黨等其他政黨紫。得票不到2%的政黨只計入有效票。',
       '立委選區：勾選後，全台與縣市兩層按73個區域立委選區上色，村里層畫出選區界線。1993、1997年縣市長與2004年總統得票以可對應的歷史行政區加總，其餘歷史場次沿用村里加總。未能對應選區的票仍計入各自的縣市與鄉鎮小計。',
-      '資料來源：得票與投票概況優先採用《中華民國選舉和公民投票》各屆圖層屬性，缺漏由政大選舉研究中心及中選會資料補充。逐所結果採中選會開票檔，鄰別採歷屆投開票所清冊整理檔，2026年另以公開整理資料補充。鄉鎮與縣市界按同版村里輪廓合併，局部投票以當次投票區為準。底圖為 © OpenStreetMap 貢獻者，淺色地圖由 Esri 提供（Esri, HERE, Garmin, OpenStreetMap）。'
+      '資料來源：得票與投票概況優先採用《中華民國選舉和公民投票》各屆圖層屬性，缺漏由政大選舉研究中心及中選會資料補充。逐所結果採中選會開票檔，鄰別比對中選會及各地選委會清冊與歷屆整理檔。單所村里未列鄰號時標示全村里，分鄰依公告備註。鄉鎮與縣市界按同版村里輪廓合併，局部投票以當次投票區為準。底圖為 © OpenStreetMap 貢獻者，淺色地圖由 Esri 提供（Esri, HERE, Garmin, OpenStreetMap）。'
     ].forEach((t) => { const p = document.createElement('p'); p.textContent = t; el.appendChild(p); });
   }
 

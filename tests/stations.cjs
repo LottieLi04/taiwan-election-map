@@ -15,13 +15,17 @@ for (const [slot,count] of Object.entries(expected)) {
   let total = 0, mapped = 0;
   for (const [name,code] of Object.entries(nat.code)) {
     const id = slot+'_'+code;
-    const {c,v,r} = read('d/stations/'+id+'.json');
+    const {c,v,r,checks,sources} = read('d/stations/'+id+'.json');
     const numbers = Object.keys(r).map(Number);
     const linked = new Set(Object.values(v).flat());
     const areas = new Set(Object.values(v).filter(ns=>ns.length===1).flat());
     for (const n of linked) assert.ok(r[n],id+' #'+n);
     for (const n of numbers) {
-      const [district,votes,[electors,cast,invalid]] = r[n];
+      const [district,votes,[electors,cast,invalid],place,lin] = r[n];
+      const [type,ref] = checks[n];
+      assert.ok(['a','b','g','o','u','v','x'].includes(type));
+      assert.equal(type==='u', !lin,id+' #'+n);
+      assert.ok(ref===-1 || sources[ref].startsWith('https://'),id);
       assert.equal(votes.length,c[district].length+1,id);
       assert.equal(sum(votes.slice(0,-1)),votes.at(-1),id);
       assert.equal(votes.at(-1),cast-invalid,id);
@@ -31,7 +35,11 @@ for (const [slot,count] of Object.entries(expected)) {
     assert.equal(sum(numbers.map(n=>r[n][1].at(-1))), nat.res[slot][name].v.at(-1),id);
     if (code==='63000') {
       const g = read('g/stations/'+year+'_'+code+'.json');
-      for (const {properties:{k,n}} of g.objects.stations.geometries) {
+      for (const {properties:{k,n,ns,lin}} of g.objects.stations.geometries) {
+        if (ns) {
+          assert.ok(ns.length>=2 && lin && ns.every(i=>v[k].includes(i)),id);
+          continue;
+        }
         assert.ok(v[k].includes(n) && !areas.has(n),id+' #'+n);
         areas.add(n);
       }
@@ -39,6 +47,13 @@ for (const [slot,count] of Object.entries(expected)) {
         assert.ok(ns.every(n=>areas.has(n)) || ns.every(n=>!areas.has(n)),id);
       }
       if (slot==='L2026') {
+        assert.equal(areas.size,1790);
+        assert.deepEqual(v['南港|新光'], [587,588,589,590,591]);
+        assert.deepEqual([587,588,589,590,591].map(i=>r[i][4]),
+          ['1–5鄰','6–10鄰','13、15–18鄰','11–12、14、19–20鄰','21–25鄰']);
+        const overlap = g.objects.stations.geometries.find(o=>o.properties.k==='南港|新光' && o.properties.ns);
+        assert.deepEqual(overlap.properties.ns,[590,591]);
+        assert.equal(overlap.properties.lin,'19–21鄰');
         const [district,votes] = r[929];
         assert.equal(votes[c[district].findIndex(([name])=>name==='蔣萬安')],353);
       }
