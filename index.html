@@ -189,6 +189,7 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
     </div>
     <div class="grp"><label class="chk"><input type="checkbox" id="fillChk" checked>底色</label><label class="chk"><input type="checkbox" id="lyChk">立委選區</label><label class="chk"><input type="checkbox" id="cartoChk">人口變形</label>
       <label class="grp-l" for="baseMap">底圖</label><select id="baseMap" class="sel"><option value="carto">淺色地圖</option><option value="osm">OSM 標準</option><option value="none">無</option></select></div>
+    <div class="grp"><span class="grp-l">繁簡</span><div class="seg" id="segZh" data-zh-skip><button type="button" data-zh="hant" aria-pressed="true">繁體</button><button type="button" data-zh="hans" aria-pressed="false">简体</button></div></div>
   </div>
 
   <div class="hint" id="caseNote" hidden></div>
@@ -272,6 +273,83 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
   const state = { station:false, shade: 'winner', vintage: '', nlv: 'county', basemap: 'carto', slot: 'L2026', base: '', metric: 'margin', fill: true, carto: false, ly: false, lyFocus: null, county: null, mode: 'town', town: null, sel: null };
   let gTiles, gLabels, svg, gMap, gFill, gLines, gSel, gArr, gIns, zoom, transform = d3.zoomIdentity, W = 0, H = 0, proj, path;
   let shapes = [], CH = null; // {id, name, kind, feature, px:[x,y], rec(slot), merged(slot)}
+
+  // ---------- 繁簡用字 ----------
+  // 原稿為繁體，故只需繁→簡詞典：切回繁體時還原原文，再重繪會累加文字的面板。
+  const ZH = { mode: 'hant', conv: null, load: null };
+  const zhTextOrig = new WeakMap(), zhAttrOrig = new WeakMap(), zhCache = new Map();
+  const ZH_SKIP = 'script,style,[data-zh-skip]', ZH_ATTRS = ['placeholder', 'title', 'aria-label'];
+  const ZH_OBS = { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ZH_ATTRS };
+  const zhDocTitle = document.title;
+  function zhText(s) {
+    if (ZH.mode !== 'hans' || !ZH.conv || !s || !/[\u3400-\u9fff\uf900-\ufaff]/.test(s)) return s;
+    let out = zhCache.get(s);
+    if (out === undefined) {
+      if (zhCache.size > 20000) zhCache.clear();
+      out = ZH.conv(s); zhCache.set(s, out);
+    }
+    return out;
+  }
+  function zhAttr(node, name, revert) {
+    if (!node.hasAttribute(name) || node.closest(ZH_SKIP)) return;
+    const bag = zhAttrOrig.get(node) || {};
+    if (revert) { if (name in bag) node.setAttribute(name, bag[name]); return; }
+    const cur = node.getAttribute(name), next = zhText(cur);
+    if (next === cur) return;
+    if (!(name in bag)) bag[name] = cur;
+    zhAttrOrig.set(node, bag); node.setAttribute(name, next);
+  }
+  function zhNode(node, revert) {
+    if (node.nodeType === 3) {
+      const cur = node.nodeValue;
+      if (revert) { const o = zhTextOrig.get(node); if (o !== undefined) node.nodeValue = o; return; }
+      const next = zhText(cur);
+      if (next === cur) return;
+      if (!zhTextOrig.has(node)) zhTextOrig.set(node, cur);
+      node.nodeValue = next;
+      return;
+    }
+    if (node.nodeType !== 1 || node.closest(ZH_SKIP)) return;
+    for (const a of ZH_ATTRS) zhAttr(node, a, revert);
+    for (let c = node.firstChild; c; c = c.nextSibling) zhNode(c, revert);
+  }
+  // takeRecords() 丟棄自身寫入產生的紀錄，避免觀察器自我觸發。
+  const zhObserver = new MutationObserver((records) => {
+    if (ZH.mode !== 'hans') return;
+    for (const r of records) {
+      if (r.type === 'childList') for (const n of r.addedNodes) zhNode(n, false);
+      else if (r.type === 'characterData') zhNode(r.target, false);
+      else zhAttr(r.target, r.attributeName, false);
+    }
+    zhObserver.takeRecords();
+  });
+  function zhLoad() {
+    return ZH.load ||= new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = 'opencc-t2cn.js';
+      s.onload = () => { try { ZH.conv = window.OpenCC.Converter({ from: 'tw', to: 'cn' }); resolve(); } catch (err) { ZH.load = null; reject(err); } };
+      s.onerror = () => { ZH.load = null; reject(new Error('opencc-t2cn.js')); };
+      document.head.appendChild(s);
+    });
+  }
+  async function zhSet(mode) {
+    if (mode === ZH.mode) return;
+    const btn = document.querySelector('#segZh [data-zh=hans]');
+    if (mode === 'hans' && !ZH.conv) {
+      btn.disabled = true;
+      try { await zhLoad(); } catch (err) { btn.disabled = false; btn.title = '繁簡詞典載入失敗，請再試一次'; return; }
+      btn.disabled = false; btn.title = '';
+    }
+    ZH.mode = mode;
+    if (mode === 'hans') { zhNode(document.body, false); zhObserver.observe(document.body, ZH_OBS); }
+    else { zhObserver.disconnect(); zhNode(document.body, true); if (gFill) render(); }
+    document.documentElement.lang = mode === 'hans' ? 'zh-Hans' : 'zh-Hant';
+    document.title = mode === 'hans' ? zhText(zhDocTitle) : zhDocTitle;
+    for (const b of document.querySelectorAll('#segZh button')) b.setAttribute('aria-pressed', String(b.dataset.zh === mode));
+    try { localStorage.setItem('zh', mode); } catch (err) {}
+  }
+  document.getElementById('segZh').addEventListener('click', (ev) => { const b = ev.target.closest('button'); if (b && !b.disabled) zhSet(b.dataset.zh); });
+  try { if (localStorage.getItem('zh') === 'hans') zhSet('hans'); } catch (err) {}
 
   // ---------- data helpers ----------
   function mk(arr, cands) {
@@ -618,7 +696,8 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
       ev.preventDefault(); results.replaceChildren();
       const query=q.value.trim();
       if (!query) return;
-      const matches=all.filter(item=>/^\d+$/.test(query)?item.n===Number(query):(item.label+item.place).replaceAll('臺','台').includes(query.replaceAll('臺','台')));
+      const fold=(s)=>ZH.mode==='hans'&&ZH.conv?ZH.conv(s):s.replaceAll('臺','台');
+      const matches=all.filter(item=>/^\d+$/.test(query)?item.n===Number(query):fold(item.label+item.place).includes(fold(query)));
       if (!matches.length) results.textContent='查無符合的投開票所';
       if (matches.length===1) focus(matches[0]);
       else for (const item of matches) {
@@ -1725,14 +1804,14 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
     const width=Math.max(...rows.map(row=>row.length));
     for (let i=1;header.length<width;i++) header.push('候選人或選項'+i,'政黨或分類'+i,'得票數'+i,'得票率'+i+'(%)');
     const cell=value=>{
-      const text=String(value??'');
+      const text=zhText(String(value??''));
       return '"'+(/^\s*[=+@-]/.test(text)?"'":'')+text.replaceAll('"','""')+'"';
     };
     const csv=[header,...rows].map(row=>Array.from({length:width},(_,i)=>cell(row[i])).join(',')).join('\r\n');
     const url=URL.createObjectURL(new Blob(['\uFEFF',csv,'\r\n'],{type:'text/csv;charset=utf-8'}));
     const a=document.createElement('a');
     a.href=url;
-    a.download=[label,state.county?regionName(CF[state.county]):slot==='G1994'?'臺灣省':'全台',state.town,level].filter(Boolean).join('_').replace(/[\\/:*?"<>|]/g,'-')+'.csv';
+    a.download=zhText([label,state.county?regionName(CF[state.county]):slot==='G1994'?'臺灣省':'全台',state.town,level].filter(Boolean).join('_')).replace(/[\\/:*?"<>|]/g,'-')+'.csv';
     document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
   }
   exportButton.addEventListener('click',exportCsv);
