@@ -34,26 +34,33 @@ for (const [slot,count] of Object.entries(expected)) {
     }
     assert.equal(sum(numbers.map(n=>r[n][1].at(-1))), nat.res[slot][name].v.at(-1),id);
     if (code==='63000') {
-      const g = read('g/stations/'+year+'_'+code+'.json');
-      for (const {properties:{k,n,ns,lin}} of g.objects.stations.geometries) {
-        if (ns) {
-          assert.ok(ns.length>=2 && lin && ns.every(i=>v[k].includes(i)),id);
-          continue;
+      const g = read('g/stations/lin_63000.json');
+      const records = g.objects.lin.geometries;
+      assert.equal(records.length,9693);
+      const assigned = new Map();
+      for (const n of numbers) {
+        const ids = new Set();
+        for (const part of r[n][4].replaceAll('鄰','').split(/[、,]/)) {
+          const m = part.match(/^(\d+)(?:[–-](\d+))?$/);
+          if(m) for(let i=+m[1];i<=+(m[2]||m[1]);i++) ids.add(i);
         }
-        assert.ok(v[k].includes(n) && !areas.has(n),id+' #'+n);
-        areas.add(n);
+        assigned.set(n,ids);
       }
-      for (const ns of Object.values(v)) {
-        assert.ok(ns.every(n=>areas.has(n)) || ns.every(n=>!areas.has(n)),id);
+      areas.clear();
+      let missing=0;
+      for (const {properties:{k,l}} of records) {
+        const ns=v[k==='萬華|糖廍' && slot==='L2026'?'萬華|糖部':k] || [];
+        const matched=ns.length===1?ns:ns.filter(n=>l.some(i=>assigned.get(n).has(i)));
+        if (!matched.length) missing++;
+        for (const n of matched) areas.add(n);
+        if (slot==='L2026' && k==='南港|新光' && l.includes(21)) assert.deepEqual(matched,[590,591]);
       }
+      assert.equal(missing,{'2020':37,'2021':27,'2022':21,'2024':17,'2025':8,'2026':1}[year]);
       if (slot==='L2026') {
         assert.equal(areas.size,1790);
         assert.deepEqual(v['南港|新光'], [587,588,589,590,591]);
         assert.deepEqual([587,588,589,590,591].map(i=>r[i][4]),
           ['1–5鄰','6–10鄰','13、15–18鄰','11–12、14、19–20鄰','21–25鄰']);
-        const overlap = g.objects.stations.geometries.find(o=>o.properties.k==='南港|新光' && o.properties.ns);
-        assert.deepEqual(overlap.properties.ns,[590,591]);
-        assert.equal(overlap.properties.lin,'19–21鄰');
         const [district,votes] = r[929];
         assert.equal(votes[c[district].findIndex(([name])=>name==='蔣萬安')],353);
       }
