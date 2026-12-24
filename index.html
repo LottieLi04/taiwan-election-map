@@ -123,6 +123,9 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
 .stationMatches{max-height:210px;overflow:auto}
 #mapbox .stationMarkers{pointer-events:all}
 .stationSource{color:var(--arrow-kmt);display:inline-block;font-size:13px;margin:2px 10px 6px 0;text-underline-offset:3px}
+#exportCsv{cursor:pointer;font-weight:600;margin-left:auto;padding:6px 12px}
+#exportCsv:hover{background:var(--sel);color:var(--sel-fg)}
+#exportCsv:disabled{opacity:.55;cursor:wait}
 </style>
 
 <div class="wrap">
@@ -138,6 +141,7 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
       <div class="grp"><span class="grp-l">不分區</span><div class="seg" id="segQ"></div></div>
     </div>
     <div class="elections">
+      <div class="grp"><span class="grp-l">臺灣省長</span><div class="seg" id="segG"></div></div>
       <div class="grp"><span class="grp-l">直轄市長</span><div class="seg" id="segM"></div></div>
       <div class="grp"><span class="grp-l">縣市長</span><div class="seg" id="segC"></div></div>
       <div class="grp"><span class="grp-l">首長合看</span><div class="seg" id="segL"></div></div>
@@ -146,6 +150,7 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
       <label>公民投票<select class="sel" id="refSel"></select></label>
       <label>罷免投票<select class="sel" id="recallSel"></select></label>
       <label>補選<select class="sel" id="bySel"></select></label>
+      <button type="button" class="sel" id="exportCsv" disabled>匯出 CSV</button>
     </div>
     <div class="grp">
       <label class="grp-l" for="shade">地圖指標</label>
@@ -283,7 +288,7 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
   const slotPre = (s) => SL[s] && SL[s].pre;
   const isPres = (s) => s[0] === 'P';
   const isLeg = (s) => s[0] === 'Y';
-  const isNat = (s) => s[0] === 'P' || s[0] === 'Q' || !!SL[s]?.event; // one nationwide race (president, party list)
+  const isNat = (s) => s==='G1994' || s[0] === 'P' || s[0] === 'Q' || !!SL[s]?.event; // one nationwide race (president, party list)
   function unitOf(cur, ts, slot) {
     const old = NAT.old[cur];
     if (slotPre(slot) && old) return old.includes(ts) ? cur : cur.slice(0, 2) + '縣';
@@ -373,6 +378,7 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
     if (sl.event) return sl.year + ' ' + sl.label;
     if (/^[MC]/.test(s)) return sl.label + ' ' + sl.k;
     if (s[0] === 'L' && !state.county) return sl.label + ' 地方首長';
+    if (s==='G1994') return '1994 臺灣省長';
     if (isPres(s)) return sl.label + ' 總統';
     if (isLeg(s)) return sl.label + ' 區域立委';
     if (s[0] === 'Q') return sl.label + ' 不分區';
@@ -384,7 +390,7 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
   const lvOf = () => (state.county ? state.mode : state.nlv);
   const unitWord = () => (lyUnits() ? '立委選區' : { county: '縣市', town: '鄉鎮市區', vill: '村里' }[lvOf()]);
   const CODES = () => Object.values(NAT.code);
-  const nccuSlot = (slot) => ['P2004','C1993','C1997'].includes(slot);
+  const nccuSlot = (slot) => ['P2004','C1993','C1997','G1994'].includes(slot);
   const shade = document.getElementById('shade');
   const vintage = document.getElementById('vintage');
   const indicators = {
@@ -802,6 +808,7 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
   let drawVersion = 0;
   async function draw() {
     const version = ++drawVersion;
+    exportButton.disabled=true;
     loadingEl.hidden = false;
     try {
       const slot = state.slot;
@@ -832,7 +839,27 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
         const focus = townFeatures(state.county).find((f) => f.properties.k === state.town);
         if (focus) state.sel = {kind:'town', ts:state.town, id:state.town, name:focus.properties.t};
       }
+      if (slot==='G1994') {
+        const historicNames=(c)=>CF[c]?.governorTowns;
+        admin={...admin,towns:admin.towns.map(f=>{
+          const {c,k}=f.properties;
+          const t=historicNames(c)?.[k];
+          return t?{...f,properties:{...f.properties,t}}:f;
+        })};
+        if (vfeat) {
+          const labels=(code,list)=>list.map(f=>{
+            const name=CF[code]?.governorVillages?.[f.properties.k];
+            if (!name) return f;
+            const t=name.slice(0,name[1]==='區'?2:3);
+            return {...f,properties:{...f.properties,t,v:name.slice(t.length)}};
+          });
+          if (state.county) vfeat=labels(state.county,vfeat);
+          else for(const code in vfeat) vfeat[code]=labels(code,vfeat[code]);
+        }
+      }
       build(vfeat);
+      exportButton.disabled=false;
+      exportButton.title='匯出目前範圍的'+(state.station?'投開票所':unitWord())+'結果';
     } catch (err) {
       if (version !== drawVersion) return;
       const d = document.createElement('div'); d.className = 'err'; d.textContent = '地圖資料沒有載入。請重新整理頁面再試一次。'; box.appendChild(d);
@@ -1021,7 +1048,7 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
     const tn = state.county && state.mode === 'vill' && state.town ? (townFeatures(state.county).find((f) => f.properties.k === state.town) || { properties: { t: '' } }).properties.t : '';
     const lyn = state.county && state.mode === 'vill' && state.lyFocus ? (lyFeatures().find((f) => f.properties.id === state.lyFocus) || { properties: { n: '' } }).properties.n.replace(CODE2NAME[state.county], '') : '';
     const where = state.county ? regionName(CF[state.county], state.town) + (tn ? ' ' + tn : '') + (lyn ? ' ' + lyn : '') : '全台' + (lyUnits() ? '（立委選區）' : state.nlv === 'town' ? '（鄉鎮市區）' : state.nlv === 'vill' ? '（村里）' : '');
-    let t = where + '　' + slotLabel(state.slot, true);
+    let t = (state.slot==='G1994'?where.replace(/^全台/,'臺灣省'):where) + '　' + slotLabel(state.slot, true);
     if (state.county && !SL[state.slot].event && !(state.station && isLeg(state.slot))) {
       const cf = CF[state.county], e = elOf(cf, state.slot);
       if (e) {
@@ -1037,7 +1064,12 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
     const sl = SL[state.slot];
     const note = document.getElementById('caseNote');
     note.replaceChildren();
-    note.hidden = !sl.event;
+    note.hidden = !sl.event && state.slot!=='G1994';
+    if (state.slot==='G1994') {
+      note.textContent='1994 年 12 月 3 日 · 臺灣省 21 縣市。臺北市、原高雄市及金門、連江不在選舉範圍。臺南市原中區、西區在圖上合併顯示。';
+      if (lvOf()==='vill') note.textContent+=' 村里按名稱對照，未對應的資料仍列入 CSV。';
+      if (lvOf()==='town') note.textContent+=' CSV 依原表分列中區、西區。';
+    }
     if (sl.event) {
       const heading = document.createElement('strong');
       heading.textContent = slotLabel(state.slot) + (sl.verdict ? ' · ' + sl.verdict : '');
@@ -1165,6 +1197,7 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
       }
       if (s.ns.length) lines.push(['點選查看各所明細']);
     }
+    else if (state.slot==='G1994' && (s.kind==='unit'||!townRec(CF[s.c||state.county],s.ts,state.slot))) lines.push(['不在臺灣省長選舉範圍']);
     else lines.push(['這一屆沒有資料']);
     if (state.base) { const a = cmpVal(s, state.base), b = cmpVal(s, state.slot); lines.push([a != null && b != null ? '相對' + slotLabel(state.base, true) + '：' + metricName() + ' ' + pts(b - a) + ' 百分點' + (s.kind === 'unit' && slotPre(state.base) !== slotPre(state.slot) && NAT.old[curOf(s.id)] ? '（合併後全市計）' : '') : '無法比較' + metricName()]); }
     if (s.kind === 'ly') { const cv = lyCov(state.slot, s.code); if (r && cv != null && cv < (dataSlot(state.slot) === 'L2026' ? 100 : 97)) lines.push([CODE2NAME[s.code] + '約 ' + cv + '% 的有效票可對應到選區']); lines.push(['點一下看選區內的村里']); }
@@ -1210,6 +1243,15 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
     const combined = state.station ? [0,1,2].map(i=>d3.sum(polls.items.values(),item=>item.profile[i])) : totals(state.slot, state.county && CF[state.county]);
     if (combined) addProfile(overview, combined);
     if (state.station) { stationSummary(title,wins,note);return; }
+    if (state.slot==='G1994') {
+      const units=state.county?Object.keys(elOf(CF[state.county],state.slot).u):Object.keys(NAT.res[state.slot]);
+      const records=units.map(unit=>NAT.res[state.slot][unit]);
+      const sum=records[0].v.map((_,i)=>d3.sum(records,r=>r.v[i]));
+      title.textContent='1994 臺灣省長 · '+(state.county?units.join('、'):'全省');
+      showResults(wins,mk(sum,records[0].c));
+      note.textContent='有效票 '+fmtInt(sum.at(-1))+' 票。資料採政大選研中心，按當年行政區統計。';
+      arrows();return;
+    }
     if (SL[state.slot].event) {
       const sl = SL[state.slot];
       const units = state.county ? Object.keys(elOf(CF[state.county], state.slot).u) : Object.keys(NAT.res[state.slot]);
@@ -1372,6 +1414,10 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
       if (sel.kind === 'vill') addStations(el, cf, sel.id);
     }
     el.append(tb, nt);
+    if (state.slot==='G1994' && sel && (sel.kind==='vill'||sel.kind==='town')) {
+      const rows=document.createElement('div');rows.className='wins';
+      showResults(rows,recOf(sel,state.slot));el.insertBefore(rows,tb);
+    }
     if (state.slot === 'C1993' && cc === '09020' && ['金寧','金沙'].includes(sel?.ts)) {
       const missing = document.createElement('p');
       missing.className = 'hint';
@@ -1436,7 +1482,7 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
     document.getElementById('cartoChk').disabled=state.station;
     document.getElementById('vintageGroup').hidden = state.station || lvOf() !== 'vill' || !!sl.code;
     document.querySelector('#segNat [data-n=vill]').disabled = !hasVill();
-    document.getElementById('lyChk').disabled = sl.event || state.slot === 'C2001';
+    document.getElementById('lyChk').disabled = sl.event || ['C2001','G1994'].includes(state.slot);
     document.getElementById('baseSel').parentElement.hidden = !!sl.event || state.station;
     shade.options[0].textContent = isBallot(state.slot) ? '同意／不同意得票率' : '勝者得票率';
     for (const select of document.querySelectorAll('.events select')) {
@@ -1478,14 +1524,14 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
       state.vintage = '';
     }
     if (isLeg(next) && !state.lyAuto) { state.ly = true; state.lyAuto = true; }
-    if (wasEra !== eraOf(next) || sl.event || next === 'C2001') {
+    if (wasEra !== eraOf(next) || sl.event || ['C2001','G1994'].includes(next)) {
       state.lyFocus = null;
       if (state.sel?.kind === 'ly') state.sel = null;
     }
     go();
   }
   function makeButtons() {
-    for (const [id, kind] of [['segP','總統'],['segM','直轄市長'],['segC','縣市長'],['segL','首長'],['segY','立委'],['segQ','不分區']]) {
+    for (const [id, kind] of [['segP','總統'],['segG','臺灣省長'],['segM','直轄市長'],['segC','縣市長'],['segL','首長'],['segY','立委'],['segQ','不分區']]) {
       const seg = document.getElementById(id);
       for (const sl of NAT.slots.filter((s) => s.k === kind)) {
         const button = document.createElement('button');
@@ -1520,7 +1566,7 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
       state.town = null;
       if (state.sel?.kind === 'vill') state.sel = null;
     }
-    if (sl.event || state.slot === 'C2001') { state.ly = false; state.lyFocus = null; }
+    if (sl.event || ['C2001','G1994'].includes(state.slot)) { state.ly = false; state.lyFocus = null; }
     if (state.county && !CF[state.county]) {
       try {
         await loadCounty(state.county);
@@ -1610,6 +1656,86 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
       '資料來源：得票與投票概況優先採用《中華民國選舉和公民投票》各屆圖層屬性，缺漏由政大選舉研究中心及中選會資料補充。逐所結果採中選會開票檔，鄰別比對中選會及各地選委會清冊與歷屆整理檔。單所村里未列鄰號時標示全村里，分鄰依公告備註。鄉鎮與縣市界按同版村里輪廓合併，局部投票以當次投票區為準。底圖為 © OpenStreetMap 貢獻者，淺色地圖由 Esri 提供（Esri, HERE, Garmin, OpenStreetMap）。'
     ].forEach((t) => { const p = document.createElement('p'); p.textContent = t; el.appendChild(p); });
   }
+
+  // One row per reporting unit, including results without a matching polygon.
+  const exportButton=document.getElementById('exportCsv');
+  function exportCsv() {
+    if (!loadingEl.hidden || box.querySelector('.err')) return;
+    const slot=state.slot, level=state.station?'投開票所':unitWord(), rows=[], seen=new Set();
+    const label=slotLabel(slot,true);
+    const percent=(n,d)=>n!=null && d>0 ? (100*n/d).toFixed(2) : '';
+    const add=(code,county,town,village,area,station,result,profile)=>{
+      if (!result) return;
+      const [eligible,cast,invalid,population]=profile||[];
+      const line=[slot,label,level,code,county,town,village,area,station?.n,station?.place,station?.lin,
+        population,eligible,percent(eligible,population),cast,percent(cast,eligible),invalid,percent(invalid,cast),
+        result.valid,result.win.name];
+      for (const candidate of result.vs) line.push(candidate.name,RAMP[candidate.party]?.name,candidate.v,percent(candidate.v,result.valid));
+      rows.push(line);
+    };
+    if (state.station) {
+      for (const item of polls.items.values()) {
+        const keys=polls.keys.get(item.n)||[];
+        if (state.town && !keys.some(k=>k.startsWith(state.town+'|'))) continue;
+        const [district,votes]=polls.r[item.n];
+        const result=item.result || {valid:0,win:{name:''},vs:polls.c[district].map(([name,party],i)=>({name,party,v:votes[i]}))};
+        add(state.county,CODE2NAME[state.county],'','',item.label,item,result,item.profile);
+      }
+    } else if (lyUnits() || lvOf()==='county') {
+      for (const s of shapes) {
+        const unit=s.kind==='unit'?unitKey(slot,s.id):CODE2NAME[s.code];
+        add(s.code,unit,'','',s.kind==='ly'?s.name:'',null,recOf(s,slot),profileOf(s,slot));
+      }
+    } else {
+      const village=lvOf()==='vill';
+      for (const code of state.county?[state.county]:CODES()) {
+        const cf=CF[code], e=elOf(cf,slot);
+        if (!e) continue;
+        const src=SL[slot].event?eventRows(cf,slot):cf;
+        const names=new Map(townFeatures(code).map(f=>[f.properties.k,f.properties.t]));
+        for (const id of Object.keys(src?.[village?'v':'t']||{})) {
+          const [ts,v]=id.split('|');
+          if (state.town && state.county && ts!==state.town) continue;
+          const group=village && villageGroup(cf,id,slot);
+          const key=code+'|'+(group?group[0]:id);
+          if (seen.has(key)) continue;
+          const s={id,c:code,ts,kind:village?'vill':'town'};
+          const result=recOf(s,slot);
+          if (!result) continue;
+          seen.add(key);
+          const unit=Object.keys(e.u).length===1?Object.keys(e.u)[0]:unitOf(cf.name,ts,slot);
+          const historical=slot==='G1994';
+          if (historical && !village && ts==='中西' && cf.governorSplit) {
+            for (const [town,row] of Object.entries(cf.governorSplit)) {
+              add(code,unit,town,'','',null,mk(row.v,e.u[unit]),row.p);
+            }
+            continue;
+          }
+          const historicName=historical && village ? cf.governorVillages[id] : '';
+          const town=historicName ? historicName.slice(0,historicName[1]==='區'?2:3) :
+            historical?cf.governorTowns[ts]:names.get(ts)||ts;
+          const villageName=village?(historical?historicName.slice(town.length) || v:group?group[1]:v):'';
+          add(code,unit,town,villageName,historical && village?cf.governorVillages[id]:'',null,result,profileOf(s,slot));
+        }
+      }
+    }
+    if (!rows.length) return;
+    const header=['選舉代碼','選舉','層級','現行縣市代碼','縣市','鄉鎮市區','村里','區域或開票範圍','投開票所號','投開票所名稱','鄰別',
+      '人口數','選舉人數','選舉人占人口比(%)','投票數','投票率(%)','無效票數','廢票率(%)','有效票數','最高票'];
+    const width=Math.max(...rows.map(row=>row.length));
+    for (let i=1;header.length<width;i++) header.push('候選人或選項'+i,'政黨或分類'+i,'得票數'+i,'得票率'+i+'(%)');
+    const cell=value=>{
+      const text=String(value??'');
+      return '"'+(/^\s*[=+@-]/.test(text)?"'":'')+text.replaceAll('"','""')+'"';
+    };
+    const csv=[header,...rows].map(row=>Array.from({length:width},(_,i)=>cell(row[i])).join(',')).join('\r\n');
+    const url=URL.createObjectURL(new Blob(['\uFEFF',csv,'\r\n'],{type:'text/csv;charset=utf-8'}));
+    const a=document.createElement('a');
+    a.href=url;
+    a.download=[label,state.county?regionName(CF[state.county]):slot==='G1994'?'臺灣省':'全台',state.town,level].filter(Boolean).join('_').replace(/[\\/:*?"<>|]/g,'-')+'.csv';
+    document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+  }
+  exportButton.addEventListener('click',exportCsv);
 
   // ---------- boot ----------
   Promise.all([jget('d/nat.json'), jget('g/tw.json'), jget('d/ly.json'), jget('g/ly.json'), jget('d/lyA.json'), jget('g/lyA.json')]).then(async ([nat, tw, ly, lyt, lya, lyta]) => {
