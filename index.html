@@ -550,6 +550,18 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
       stationCache.set(key,p);
     }
     const p = stationCache.get(key);
+    if (split && code==='63000' && race==='L2026' && !p.lin) {
+      const geo=await jget('g/stations/areas_63000_2026.json');
+      const collection=geo.objects.areas;
+      const district=g=>p.keys.get(g.properties.n)[0].split('|')[0];
+      p.lin=topojson.feature(geo,collection).features.map(f=>{
+        const n=f.properties.n, vk=p.keys.get(n)[0];
+        return {f,vk,ts:district(f),ns:[n],local:p.items.get(n).lin};
+      });
+      p.lines=topojson.mesh(geo,collection,(a,b)=>a!==b);
+      p.townLines=topojson.mesh(geo,collection,(a,b)=>a===b || district(a)!==district(b));
+      p.direct=true;
+    }
     if (split && code === '63000' && !p.lin) {
       const geo = GEO.taipeiLin ||= await jget('g/stations/lin_63000.json');
       const collection = geo.objects.lin;
@@ -654,7 +666,9 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
     const line=(text,cls='hint')=>{const p=document.createElement('p');p.className=cls;p.textContent=text;el.append(p);};
     if (sel?.kind==='station') {
       line(sel.name,'nm');
-      if (sel.local) line('所選鄰界 · '+sel.local+'　以下為全所票數');
+      if (polls.direct && [1207,1208].includes(sel.n)) line('原圖將兩所合併標為 1208，依永昌里清冊與市府鄰界拆分。');
+      if (polls.direct && sel.n===753) line('原圖里名誤植，依所號與選委會清冊對應正和里。');
+      if (!polls.direct && sel.local) line('所選鄰界 · '+sel.local+'　以下為全所票數');
       if (sel.place) line(sel.place);
       if (polls.keys.get(sel.n)?.some(k=>polls.diff?.includes(k))) line('本村里逐所加總與村里表有差異，以下採逐所開票表。');
       line(sel.lin || '可查逐所開票結果，所轄鄰號尚未核實。');
@@ -709,7 +723,9 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
     if (shapes.some(s=>s.shared)) note.textContent+=' 斜線區涉及多所，點選可查各所鄰別。';
     const unknown=all.filter(s=>!s.lin);
     if (unknown.length) note.textContent+=' '+fmtInt(unknown.length)+' 所鄰號待核，仍可查票數。';
-    if (polls.lin) {
+    if (polls.direct) {
+      note.textContent+=' 採第 8 屆臺北市投開票所範圍圖。永昌里第 1207、1208 所依市府鄰界拆分。';
+    } else if (polls.lin) {
       const missing=polls.lin.filter(p=>!p.ns.length).length;
       note.textContent+=' 細線為市府鄰界，粗線為投開票所分界。'+missing+' 個鄰界圖形未對應當屆清冊，以灰色標示。';
     } else note.textContent+=' 本縣市未載入鄰界，目前使用村里底圖。';
@@ -1136,7 +1152,7 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
         t += '　' + [...new Set(names)].join('／');
       } else t += '　（此屆無選舉）';
     }
-    if (state.station) t += polls.lin?'　投開票所 · 鄰界':'　投開票所 · 村里示意';
+    if (state.station) t += polls.direct?'　投開票所範圍':polls.lin?'　投開票所 · 鄰界':'　投開票所 · 村里示意';
     if (indicators[state.shade]) t += '　' + indicators[state.shade].name;
     if (state.base) t += '　箭頭：相對' + slotLabel(state.base, true);
     document.getElementById('mapcap').textContent = t;
@@ -1157,7 +1173,7 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
   }
   function hint() {
     const h = document.getElementById('maphint');
-    if (state.station) {h.textContent=state.county==='63000'?'點選查票與鄰別 · 鄰界採 2026 年版':'點選範圍或方塊查票 · 方塊為示意，非所址';return;}
+    if (state.station) {h.textContent=polls.direct?'點選投開票所查看鄰別與票數':state.county==='63000'?'點選查票與鄰別 · 鄰界採 2026 年版':'點選範圍或方塊查票 · 方塊為示意，非所址';return;}
     if (lyUnits()) h.textContent = '點選區看區內村里';
     else if (natFine()) h.textContent = '滾輪或＋放大；點' + unitWord() + '看歷屆結果';
     else if (!state.county) h.textContent = '點縣市進去看鄉鎮市區';
