@@ -126,6 +126,13 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
 #exportCsv{cursor:pointer;font-weight:600;margin-left:auto;padding:6px 12px}
 #exportCsv:hover{background:var(--sel);color:var(--sel-fg)}
 #exportCsv:disabled{opacity:.55;cursor:wait}
+#det td.caseHistory{white-space:normal;text-align:left;padding:0}
+.caseHistory summary{padding:8px 4px;cursor:pointer;line-height:1.55}
+.caseHistory summary:hover,.caseHistory details[open]{background:var(--panel)}
+.caseHistory summary span{display:block;font-variant-numeric:tabular-nums;color:var(--muted)}
+.caseHistory details>div{padding:0 5px 8px}
+.caseHistory .wins div{white-space:normal}
+.caseHistory button{justify-content:center}
 </style>
 
 <div class="wrap">
@@ -903,6 +910,7 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
   let drawVersion = 0;
   async function draw() {
     const version = ++drawVersion;
+    if (!SL[state.slot].event) document.getElementById('backToHistory')?.remove();
     exportButton.disabled=true;
     loadingEl.hidden = false;
     try {
@@ -1443,6 +1451,99 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
       container.appendChild(row);
     }
   }
+  // Keep each ballot as a separate row, including same-day referendums.
+  const historyCache = new Map();
+  function historyFile(name) {
+    if (!historyCache.has(name)) {
+      const req=jget('d/'+name+'.json').catch(error=>{historyCache.delete(name);throw error;});
+      historyCache.set(name,req);
+    }
+    return historyCache.get(name);
+  }
+  async function addLocalHistory(table, cf, sel, electionRows) {
+    const district=sel?.kind==='ly';
+    const village=sel?.kind==='vill';
+    const town=sel?.kind==='town';
+    const county=!sel || sel.kind==='town-county';
+    if (!district && !village && !town && !county) return;
+    const cases=NAT.slots.filter(s=>s.event && (!s.code || s.code===cf.code) &&
+      (!village || s.g) && (!s.towns || county || district || s.towns.includes(sel.ts)));
+    if (district) {
+      const tip=document.createElement('p');tip.className='hint';
+      tip.textContent='公投按所選區界加總，缺少村里資料的跨區鄉鎮不拆票。補選、罷免依當次投票範圍，通過與否看全案。';
+      table.after(tip);
+    }
+    const status=document.createElement('caption');
+    status.textContent='正在核對補選、公投與罷免…';
+    table.prepend(status);
+    const data=district ? await historyFile('district-events') : null;
+    if (!table.isConnected) return;
+    if (district && sel.id.replace(/^A/,'')==='台北市05') {
+      const label=table.parentNode.querySelector('.nm');
+      if (label) label.textContent=sel.name+'（萬華區、中正區部分里）';
+    }
+    const records=await Promise.all(cases.map(async sl=>{
+      const official=Object.values(NAT.res[sl.id])[0];
+      if (district) return data[sel.id]?.[sl.id];
+      if (county) {
+        if (sl.code && sl.towns.length!==Object.keys(cf.t).length) return null;
+        return NAT.res[sl.id][cf.name] || NAT.res[sl.id][ALIAS[cf.name]];
+      }
+      const src=(await historyFile('ballots/'+sl.id))[cf.code];
+      if (!src) return null;
+      const group=village && src.groups?.[sel.id];
+      const key=group?group[0]:sel.id;
+      const v=(village?src.v:src.t)[key];
+      if (v) return {v,c:official.c,p:(village?src.vp:src.tp)?.[key],scope:group?group[1]+'合計':''};
+    }));
+    if (!table.isConnected) return;
+    status.remove();
+    cases.forEach((sl,i)=>{
+      const row=records[i];
+      if (!row) return;
+      const result=mk(row.v,row.c);
+      if (!result) return;
+      const tr=document.createElement('tr'), cell=document.createElement('td');
+      tr.dataset.case=sl.id;
+      cell.colSpan=5;cell.className='caseHistory';
+      const entry=document.createElement('details'), heading=document.createElement('summary');
+      const name=document.createElement('strong'), info=document.createElement('span');
+      name.textContent=sl.year+' '+(sl.k==='公投'?'公投 · ':'')+sl.label;
+      if (row.scope?.includes('重疊')) name.textContent+='（原選區全數）';
+      else if (row.scope?.includes('部分')) name.textContent+='（部分範圍）';
+      info.textContent=result.vs.map(c=>c.name+' '+fmtInt(c.v)+' 票 ('+pct(c.s)+')').join('　');
+      if (!isBallot(sl.id)) info.textContent=result.win.name+' '+fmtInt(result.win.v)+' 票 ('+pct(result.win.s)+')';
+      heading.append(name,info);
+      const body=document.createElement('div');
+      const scope=document.createElement('p');scope.className='hint';
+      scope.textContent=[row.scope,sl.verdict && '全案'+sl.verdict,sl.question].filter(Boolean).join(' · ');
+      const votes=document.createElement('div');votes.className='wins';
+      showResults(votes,result);
+      body.append(scope,votes);
+      if (row.p) addProfile(body,row.p);
+      const open=document.createElement('button');open.type='button';open.className='stationRow';
+      open.textContent='查看當次投票地圖 →';
+      open.onclick=()=>{
+        const previous={...state};
+        selectSlot(sl.id);
+        const back=document.createElement('button');
+        back.type='button';back.className='stationRow';back.id='backToHistory';
+        back.textContent='← 返回'+(sel?.name || cf.name)+'歷屆結果';
+        back.onclick=async()=>{
+          back.remove();
+          Object.assign(state,previous);
+          await go();
+          const entry=document.querySelector('#det tr[data-case="'+sl.id+'"] details');
+          if (entry) {entry.open=true;entry.scrollIntoView({block:'nearest'});}
+        };
+        document.getElementById('caseNote').after(back);
+      };
+      body.append(open);entry.append(heading,body);cell.append(entry);tr.append(cell);
+      electionRows.push({year:sl.year,tr});
+    });
+    electionRows.sort((a,b)=>b.year-a.year);
+    for (const {tr} of electionRows) table.append(tr);
+  }
   function detail() {
     const el = document.getElementById('det'), h = document.getElementById('detH');
     const sel = state.sel; el.replaceChildren();
@@ -1484,6 +1585,7 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
     const sb = document.createElement('div'); sb.className = 'hint'; sb.textContent = sub;
     const tb = document.createElement('table'); const hr = document.createElement('tr');
     ['選舉', '勝者', '領先', '藍', '綠'].forEach((t) => { const th = document.createElement('th'); th.textContent = t; hr.appendChild(th); }); tb.appendChild(hr);
+    const electionRows=[];
     cf.el.forEach((e) => {
       const r = rowsOf(e.s); const tr = document.createElement('tr');
       const c = (t, color) => { const td = document.createElement('td'); td.textContent = t; if (color) td.style.color = color; tr.appendChild(td); return td; };
@@ -1493,9 +1595,9 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
       else { c('無資料'); c(''); c(''); c(''); }
       if (e.s === dataSlot(state.slot)) tr.style.fontWeight = '700';
       tr.style.cursor = 'pointer'; tr.addEventListener('click', () => selectSlot(e.s));
-      tb.appendChild(tr);
+      tb.appendChild(tr); electionRows.push({year:e.y,tr});
     });
-    const nt = document.createElement('div'); nt.className = 'hint'; nt.textContent = '藍、綠欄為國民黨、民進黨候選人得票率（%）。點一列可切換到那一屆。';
+    const nt = document.createElement('div'); nt.className = 'hint'; nt.textContent = '點選補選、公投與罷免可展開明細。藍、綠欄為國民黨、民進黨候選人得票率（%）。點一列可切換到那一屆。';
     el.append(nm, sb);
     if (sel && sel.kind !== 'town-county') {
       const group = sel.kind === 'vill' && villageGroup(cf, sel.id, state.slot);
@@ -1509,6 +1611,9 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
       if (sel.kind === 'vill') addStations(el, cf, sel.id);
     }
     el.append(tb, nt);
+    addLocalHistory(tb,cf,sel,electionRows).catch(()=>{
+      if (tb.caption) tb.caption.textContent='部分投票歷史載入失敗，請重新點選。';
+    });
     if (state.slot==='G1994' && sel && (sel.kind==='vill'||sel.kind==='town')) {
       const rows=document.createElement('div');rows.className='wins';
       showResults(rows,recOf(sel,state.slot));el.insertBefore(rows,tb);
@@ -1605,6 +1710,7 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
     if (state.county) h.set('c', state.county); else if (state.nlv !== 'county') h.set('n', state.nlv); if (state.mode === 'vill') h.set('v', state.town || '1'); history.replaceState(null, '', '#' + h.toString()); } catch (err) {}
   }
   function selectSlot(next) {
+    document.getElementById('backToHistory')?.remove();
     const old = SL[state.slot];
     const sl = SL[next];
     const wasEra = eraOf(state.slot);
@@ -1647,6 +1753,7 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
     }
   }
   async function go() {
+    if (!SL[state.slot].event) document.getElementById('backToHistory')?.remove();
     loadingEl.hidden = false;
     const requested = ++drawVersion;
     const sl = SL[state.slot];
@@ -1737,7 +1844,7 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
     [
       '投票率為投票數除以選舉人數，廢票率為無效票數除以投票數。鄉鎮市區另列選舉人數占人口比。缺少分母或計數互相矛盾時顯示「—」。全台與縣市概況按人數及票數加總後計算。',
       '1993年政大收錄23縣市、346個鄉鎮市區的結果。金門縣金沙鎮與金寧鄉僅有鄉鎮合計，另有部分舊村里缺少對應界線，可在鄉鎮明細展開查看。1994至2006年台北與高雄市長依當屆圖資呈現。',
-      '公投收錄第1至20案，第1、2案顯示至鄉鎮市區。罷免與補選使用當次投票範圍，僅部分村里投票的選區依參與村里合併繪製。',
+      '公投收錄第1至21案，第1、2案顯示至鄉鎮市區。罷免與補選使用當次投票範圍，僅部分村里投票的選區依參與村里合併繪製。',
       '村里層可切換2008至2021年的歷史村里界。跨年套圖按鄉鎮和村里名稱對照，沒有對應資料的區域以灰色標示。連江縣2022、2024及2026年的合併開票村顯示各組合計，每組計為一個統計單位。點選2020年起有資料的縣市，可切換投開票所。鄰號以當屆投票所清冊為準。臺北市直接採用市府2026年鄰界圖，按當屆清冊逐鄰著色，票數以整所為單位。跨所共用圖形以斜線標示，無法定位的部分不補畫。票數為整所合計。單所涵蓋全村里時用村里界。方塊按所號排列，位置不代表投票地點。',
       '人口變形：勾選後每個村里的面積按2024年選舉人數重新分配（Gastner–Newman 擴散法），台北、新北等人多的地方放大，中央山脈幾乎縮成一條線，所以一眼看到的顏色比例就接近票數比例。縣市面積和人口比例的誤差大多在1%以內，澎湖做了單獨縮放；金門、連江維持原樣放在小框。變形時不顯示底圖。',
       '顏色：國民黨藍、民進黨綠、新黨黃、親民黨與2000年宋楚瑜橘、民眾黨與柯文哲（2014、2018、2024）、黃珊珊（2022）白，其他政黨與無黨籍紫；2026年新竹市高虹安、嘉義市張啓楷、嘉義縣吳品叡按國民黨計。底色由得票最多的候選人決定，深淺是他的得票率（以有效票為分母），從50%以下最淺到85%以上最深，每5個百分點一級。1993及1997年縣市長列出所有候選人；其他屆次得票不到2%的候選人通常只計入有效票。',
@@ -1866,6 +1973,11 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
       if (h.get('p') === '1') { state.carto = true; document.getElementById('cartoChk').checked = true; document.getElementById('baseMap').disabled = true; }
       if (h.get('c') && CODE2NAME[h.get('c')]) { state.county = h.get('c'); state.sel = { kind: 'town-county', id: state.county }; }
       if (h.get('ly')) { state.ly = true; if (h.get('ly') !== '1') state.lyFocus = h.get('ly'); }
+      if (state.county && state.lyFocus) {
+        const focus=lyFeatures().find(f=>f.properties.id===state.lyFocus && f.properties.c===state.county);
+        if (focus) state.sel={kind:'ly',id:state.lyFocus,name:focus.properties.n};
+        else state.lyFocus=null;
+      }
       if (state.county && h.get('st')==='1' && supportsStations()) {state.mode='vill';state.station=true;}
       if (state.county && h.get('v')) { state.mode = 'vill'; if (h.get('v') !== '1') state.town = h.get('v'); }
     } catch (err) {}
