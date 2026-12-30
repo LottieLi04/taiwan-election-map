@@ -57,6 +57,8 @@ for (const [slot,count] of Object.entries(expected)) {
       }
       assert.equal(missing,{'2020':37,'2021':27,'2022':21,'2024':17,'2025':8,'2026':1}[year]);
       if (slot==='L2026') {
+        const direct = read('g/stations/areas_63000_2026.json').objects.areas.geometries;
+        assert.deepEqual(direct.map(f=>f.properties.n).sort((a,b)=>a-b),numbers.sort((a,b)=>a-b));
         assert.equal(areas.size,1790);
         assert.deepEqual(v['南港|新光'], [587,588,589,590,591]);
         assert.deepEqual([587,588,589,590,591].map(i=>r[i][4]),

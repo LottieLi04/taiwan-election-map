@@ -673,7 +673,6 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
     const line=(text,cls='hint')=>{const p=document.createElement('p');p.className=cls;p.textContent=text;el.append(p);};
     if (sel?.kind==='station') {
       line(sel.name,'nm');
-      if (polls.direct && [1207,1208].includes(sel.n)) line('原圖將兩所合併標為 1208，依永昌里清冊與市府鄰界拆分。');
       if (polls.direct && sel.n===753) line('原圖里名誤植，依所號與選委會清冊對應正和里。');
       if (!polls.direct && sel.local) line('所選鄰界 · '+sel.local+'　以下為全所票數');
       if (sel.place) line(sel.place);
@@ -731,7 +730,7 @@ h1{font-family:var(--font-display);font-weight:600;font-size:1.6rem;margin:0;tex
     const unknown=all.filter(s=>!s.lin);
     if (unknown.length) note.textContent+=' '+fmtInt(unknown.length)+' 所鄰號待核，仍可查票數。';
     if (polls.direct) {
-      note.textContent+=' 採第 8 屆臺北市投開票所範圍圖。永昌里第 1207、1208 所依市府鄰界拆分。';
+      note.textContent+=' 採第 8 屆臺北市投開票所範圍圖。更新版 · 依當屆所號繪製。';
     } else if (polls.lin) {
       const missing=polls.lin.filter(p=>!p.ns.length).length;
       note.textContent+=' 細線為市府鄰界，粗線為投開票所分界。'+missing+' 個鄰界圖形未對應當屆清冊，以灰色標示。';
